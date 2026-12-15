@@ -56,6 +56,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
 
     private static final String SYSTEM_UI = "com.android.systemui";
     private static final String FOLDER_HOME = "Home";
+    /** The first screen, when it isn't the app's tabbed main screen (onboarding, a splash). */
+    private static final String FOLDER_START = "Start";
     private static final String FOLDER_SIGN_IN = "Sign-in";
     private static final String FOLDER_DEFAULT = "Screen";
     private static final String DUMMY_TEXT = "test";
@@ -158,6 +160,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private volatile long lastEventAt;
 
     private Node root;
+    /** The app's main screen: the first one with a bottom tab bar. */
+    private Node home;
     private Node current;
     private Node authNode;
     private final Set<String> skippedAuth = new HashSet<>();
@@ -284,6 +288,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         skippedAuth.clear();
         currentActivity = "";
         root = null;
+        home = null;
         current = null;
         authNode = null;
         lastAction = null;
@@ -449,6 +454,13 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             node.folder = folderFor(a, source);
             node.order = nodes.size();
             if (source != null && lastAction != null) node.parentKey = source.key;
+            if (home == null && !a.auth && hasBottomTabs(a)) {
+                // The tabbed main screen heads its own tree, rather than sitting under the
+                // onboarding screens that led to it the first time.
+                home = node;
+                node.folder = FOLDER_HOME;
+                node.parentKey = null;
+            }
             nodes.put(node.key, node);
             if (source != null && lastAction.listItem) {
                 source.listTemplateCounts.merge(a.structuralKey, 1, Integer::sum);
@@ -487,10 +499,19 @@ public class CrawlerAccessibilityService extends AccessibilityService {
 
     private String folderFor(ScreenAnalyzer.Result a, Node source) {
         if (a.auth) return FOLDER_SIGN_IN;
-        if (root == null || source == null) return FOLDER_HOME;
+        if (source == null) {
+            if (home != null) return FOLDER_HOME;
+            return hasBottomTabs(a) ? FOLDER_HOME : FOLDER_START;
+        }
         String name = firstNonEmpty(lastAction != null ? lastAction.label : null,
                 a.title, a.activity, FOLDER_DEFAULT);
         return nest(source.folder, name);
+    }
+
+    private static boolean hasBottomTabs(ScreenAnalyzer.Result a) {
+        int tabs = 0;
+        for (ScreenAnalyzer.Candidate c : a.candidates) if (c.bottomBar) tabs++;
+        return tabs >= 2;
     }
 
     private void chooseAndAct(Node node, ScreenAnalyzer.Result a) {
