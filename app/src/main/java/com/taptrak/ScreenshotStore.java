@@ -35,6 +35,7 @@ final class ScreenshotStore {
     /** Separates folder levels in the paths the engine passes in. */
     static final String SEPARATOR = "/";
     private static final int MAX_NAME = 40;
+    static final String MAP_NAME = "App map.txt";
     private static final int JPEG_QUALITY = 95;
     /** Full-size frames waiting to be written, before the crawl has to wait its turn. */
     private static final int MAX_QUEUED = 4;
@@ -111,15 +112,16 @@ final class ScreenshotStore {
     int folderCount() { return perFolder.size(); }
 
     /** Queues the bitmap for writing, and recycles it afterwards. */
-    void save(Bitmap bitmap, String folderPath, String screenTitle) {
-        save(bitmap, folderPath, screenTitle, null);
+    String save(Bitmap bitmap, String folderPath, String screenTitle) {
+        return save(bitmap, folderPath, screenTitle, null);
     }
 
     /**
      * Queues the screenshot for writing and, when {@code textContent} is given, writes a
      * matching {@code .txt} of everything on the screen next to it. The bitmap is recycled after.
+     * Returns the screenshot's file name.
      */
-    void save(Bitmap bitmap, String folderPath, String screenTitle, String textContent) {
+    String save(Bitmap bitmap, String folderPath, String screenTitle, String textContent) {
         String folder = safePath(folderPath);
         Integer last = perFolder.get(folder);
         if (last == null) last = existing.get(folder);
@@ -139,6 +141,23 @@ final class ScreenshotStore {
             } finally {
                 bitmap.recycle();
                 queueSlots.release();
+            }
+        });
+        return name;
+    }
+
+    /** Replaces the app map, a text file next to the screens' text files. */
+    void saveMap(String text) {
+        writer.execute(() -> {
+            try {
+                File base = context.getExternalFilesDir(ROOT);
+                if (base == null) return;
+                File dir = new File(base, appFolder);
+                if (!dir.isDirectory() && !dir.mkdirs()) return;
+                try (FileOutputStream out = new FileOutputStream(new File(dir, MAP_NAME))) {
+                    out.write(text.getBytes(StandardCharsets.UTF_8));
+                }
+            } catch (IOException | RuntimeException ignored) {
             }
         });
     }

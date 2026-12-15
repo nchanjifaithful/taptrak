@@ -122,6 +122,9 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         final Set<String> actions = new HashSet<>();
         final Set<String> tried = new HashSet<>();
         final Map<String, String> edges = new HashMap<>(); // action signature -> target node key
+        final Map<String, String> edgeLabels = new HashMap<>(); // action signature -> what was tapped
+        String parentKey;                     // the screen it was first reached from, for the map
+        String shot;                          // its screenshot's file name
         int order;                            // discovery order
         boolean captured;
         boolean exhausted;
@@ -324,6 +327,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         Crawler.lastSummary = getString(R.string.summary_format, why, Crawler.shotCount,
                 Crawler.folderCount, Crawler.duplicatesSkipped, Crawler.permissionsGranted);
         Crawler.status(why);
+        if (store != null && !nodes.isEmpty()) store.saveMap(appMap());
         overlay.detach();
         startActivity(new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
@@ -444,6 +448,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             if (root == null && !a.auth) root = node;
             node.folder = folderFor(a, source);
             node.order = nodes.size();
+            if (source != null && lastAction != null) node.parentKey = source.key;
             nodes.put(node.key, node);
             if (source != null && lastAction.listItem) {
                 source.listTemplateCounts.merge(a.structuralKey, 1, Integer::sum);
@@ -452,6 +457,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         }
         if (source != null && lastAction != null) {
             source.edges.put(lastAction.signature, node.key);
+            source.edgeLabels.put(lastAction.signature, lastAction.label);
             // A row opening the same page another row of this list opened: it's a feed of items.
             // Rows that change the screen in place (switches, chips) or open other known
             // screens (a settings menu) don't count.
@@ -880,8 +886,9 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             return true;                              // identical to the last shot: count as done
         }
         lastCapturedImage = image;
-        store.save(bitmap, node.folder, firstNonEmpty(a.title, node.title, FOLDER_DEFAULT),
+        node.shot = store.save(bitmap, node.folder, firstNonEmpty(a.title, node.title, FOLDER_DEFAULT),
                 TextUtils.join("\n", a.text));
+        store.saveMap(appMap());
         Crawler.shotCount++;
         Crawler.folderCount = store.folderCount();
         Crawler.status(getString(R.string.status_saved, node.folder));
@@ -890,6 +897,75 @@ public class CrawlerAccessibilityService extends AccessibilityService {
 
     private boolean failCapture(Node node) {
         return ++node.captureFails >= MAX_CAPTURE_FAILS;   // stop retrying a window we can't capture
+    }
+
+    // ---- App map ------------------------------------------------------------
+
+    /**
+     * The app's structure as found so far: each screen under the one it was first opened from,
+     * with its screenshot and the element tapped to open it, then links to screens found earlier.
+     */
+    private String appMap() {
+        Map<String, List<Node>> children = new HashMap<>();
+        List<Node> tops = new ArrayList<>();
+        for (Node n : nodes.values()) {
+            if (n.parentKey == null || !nodes.containsKey(n.parentKey)) tops.add(n);
+            else children.computeIfAbsent(n.parentKey, k -> new ArrayList<>()).add(n);
+        }
+        java.util.Comparator<Node> byOrder = (x, y) -> x.order - y.order;
+        tops.sort(byOrder);
+        for (List<Node> list : children.values()) list.sort(byOrder);
+
+        StringBuilder out = new StringBuilder();
+        out.append(Crawler.targetLabel).append(" (").append(Crawler.targetPackage).append(")\n");
+        out.append(nodes.size()).append(" screens, ").append(Crawler.shotCount).append(" screenshots\n\n");
+        Set<String> printed = new HashSet<>();
+        for (Node top : tops) appendNode(out, top, null, 0, children, printed);
+        return out.toString();
+    }
+
+    private void appendNode(StringBuilder out, Node n, String via, int depth,
+                            Map<String, List<Node>> children, Set<String> printed) {
+        if (!printed.add(n.key)) return;
+        String indent = repeat("    ", depth);
+        out.append(indent);
+        if (via != null) out.append("[").append(via).append("] -> ");
+        out.append(n.title);
+        if (n.shot != null) out.append("   (").append(n.folder).append("/").append(n.shot).append(")");
+        out.append("\n");
+        List<Node> kids = children.get(n.key);
+        Set<String> childKeys = new HashSet<>();
+        if (kids != null) for (Node k : kids) childKeys.add(k.key);
+        // Taps that change this screen in place, then taps that lead to screens listed elsewhere.
+        Set<String> inPlace = new java.util.LinkedHashSet<>();
+        Set<String> links = new java.util.LinkedHashSet<>();
+        for (Map.Entry<String, String> e : n.edges.entrySet()) {
+            String target = e.getValue();
+            if (childKeys.contains(target)) continue;
+            Node t = nodes.get(target);
+            if (t == null) continue;
+            String label = firstNonEmpty(n.edgeLabels.get(e.getKey()), "(unlabelled)");
+            if (target.equals(n.key)) inPlace.add(label);
+            else links.add("[" + label + "] => see " + t.title);
+        }
+        if (!inPlace.isEmpty()) {
+            out.append(indent).append("    in place: ").append(TextUtils.join(", ", inPlace)).append("\n");
+        }
+        for (String link : links) out.append(indent).append("    ").append(link).append("\n");
+        if (kids == null) return;
+        for (Node k : kids) {
+            String label = null;
+            for (Map.Entry<String, String> e : n.edges.entrySet()) {
+                if (e.getValue().equals(k.key)) { label = n.edgeLabels.get(e.getKey()); break; }
+            }
+            appendNode(out, k, firstNonEmpty(label, "(unlabelled)"), depth + 1, children, printed);
+        }
+    }
+
+    private static String repeat(String s, int times) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < times; i++) b.append(s);
+        return b.toString();
     }
 
     // ---- Helpers ------------------------------------------------------------
