@@ -44,12 +44,64 @@ final class ScreenshotStore {
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
     private final Semaphore queueSlots = new Semaphore(MAX_QUEUED);
     private final Map<String, Integer> perFolder = new HashMap<>();
+    /** Highest number earlier runs used in each folder. */
+    private final Map<String, Integer> existing = new HashMap<>();
     private final List<Uri> savedUris = new ArrayList<>();
     private final List<File> savedFiles = new ArrayList<>();
 
     ScreenshotStore(Context context, String appLabel) {
         this.context = context.getApplicationContext();
         this.appFolder = safeName(appLabel, "App");
+        seedNumbering();
+    }
+
+    /**
+     * Continues each folder's numbering after what earlier runs saved there, so a new run never
+     * reuses a name: the gallery would rename the image and its text file wouldn't match.
+     */
+    private void seedNumbering() {
+        String prefix = Environment.DIRECTORY_PICTURES + "/" + ROOT + "/" + appFolder + "/";
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                String[] cols = {MediaStore.Images.Media.RELATIVE_PATH, MediaStore.Images.Media.DISPLAY_NAME};
+                try (android.database.Cursor c = context.getContentResolver().query(
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cols,
+                        MediaStore.Images.Media.RELATIVE_PATH + " LIKE ?",
+                        new String[]{prefix + "%"}, null)) {
+                    while (c != null && c.moveToNext()) {
+                        String rel = c.getString(0);
+                        if (rel == null) continue;
+                        String folder = rel.substring(prefix.length());
+                        if (folder.endsWith("/")) folder = folder.substring(0, folder.length() - 1);
+                        noteExisting(folder, c.getString(1));
+                    }
+                }
+            } else {
+                File pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES);
+                seedFromDir(new File(new File(pictures, ROOT), appFolder), "");
+            }
+        } catch (RuntimeException ignored) {
+            // Numbering then starts at 1, as before.
+        }
+    }
+
+    private void seedFromDir(File dir, String folder) {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (f.isDirectory()) seedFromDir(f, folder.isEmpty() ? f.getName() : folder + "/" + f.getName());
+            else noteExisting(folder, f.getName());
+        }
+    }
+
+    private void noteExisting(String folder, String name) {
+        if (name == null || name.length() < 4 || name.charAt(3) != '_') return;
+        try {
+            int index = Integer.parseInt(name.substring(0, 3));
+            Integer known = existing.get(folder);
+            if (known == null || index > known) existing.put(folder, index);
+        } catch (NumberFormatException ignored) {
+        }
     }
 
     static String displayPath(String appLabel) {
@@ -70,6 +122,7 @@ final class ScreenshotStore {
     void save(Bitmap bitmap, String folderPath, String screenTitle, String textContent) {
         String folder = safePath(folderPath);
         Integer last = perFolder.get(folder);
+        if (last == null) last = existing.get(folder);
         int index = last == null ? 1 : last + 1;
         perFolder.put(folder, index);
         String base = String.format(Locale.US, "%03d_%s", index, safeName(screenTitle, "Screen"));
