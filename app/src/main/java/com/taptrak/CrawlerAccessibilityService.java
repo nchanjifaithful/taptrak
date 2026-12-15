@@ -150,6 +150,13 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         int gridTaps;
         int captureFails;
         int frontierTries;
+        // For the report.
+        String via;                           // what was tapped to first reach it
+        boolean auth;
+        RunReport.Outcome outcome = RunReport.Outcome.NOT_CAPTURED;
+        String note;                          // the message behind the outcome, if any
+        String sameAs;                        // for a duplicate, the screen it looked like
+        String thumb;                         // its thumbnail's file name in the report cache
     }
 
     private static final class Action {
@@ -191,6 +198,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private long loadingSince;
     /** The user chose to carry on without a connection; cleared once it's back. */
     private boolean offlineAccepted;
+    private long runStartedAt;
+    private String lastShotKey;
     private final Map<String, Integer> errorRetries = new HashMap<>();
     private int clearPolls;
     private int hiddenPolls;
@@ -303,6 +312,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
 
     private void beginRun() {
         Crawler.resetCounters();
+        Crawler.lastReportUri = null;
+        Crawler.lastReportPath = null;
         nodes.clear();
         skippedAuth.clear();
         currentActivity = "";
@@ -320,6 +331,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         foreignBacks = 0;
         loadingSince = 0;
         offlineAccepted = false;
+        runStartedAt = System.currentTimeMillis();
+        lastShotKey = null;
         errorRetries.clear();
         hiddenPolls = 0;
         seenTarget = false;
@@ -353,7 +366,10 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         Crawler.lastSummary = getString(R.string.summary_format, why, Crawler.shotCount,
                 Crawler.folderCount, Crawler.duplicatesSkipped, Crawler.permissionsGranted);
         Crawler.status(why);
-        if (store != null && !nodes.isEmpty()) store.saveMap(appMap());
+        if (store != null && !nodes.isEmpty()) {
+            store.saveMap(appMap());
+            store.saveReport(report(why));
+        }
         overlay.detach();
         startActivity(new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
@@ -503,13 +519,18 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             if (root == null && !a.auth) root = node;
             node.folder = folderFor(a, source);
             node.order = nodes.size();
-            if (source != null && lastAction != null) node.parentKey = source.key;
+            node.auth = a.auth;
+            if (source != null && lastAction != null) {
+                node.parentKey = source.key;
+                node.via = lastAction.label;
+            }
             if (home == null && !a.auth && hasBottomTabs(a)) {
                 // The tabbed main screen heads its own tree, rather than sitting under the
                 // onboarding screens that led to it the first time.
                 home = node;
                 node.folder = FOLDER_HOME;
                 node.parentKey = null;
+                node.via = null;
             }
             nodes.put(node.key, node);
             if (source != null && lastAction.listItem) {
@@ -929,7 +950,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         for (int attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt++) {
             long hiddenAt = overlay.hideForCapture();
             Bitmap first = capture.captureFrameAfter(hiddenAt);
-            if (first == null) { overlay.showAfterCapture(); return failCapture(node); }
+            if (first == null) { overlay.showAfterCapture(); return failCapture(node, false); }
             long[] h1 = imageHash(first);
             SystemClock.sleep(CONFIRM_DELAY);
             Bitmap second = capture.captureFrameAfter(hiddenAt + CONFIRM_DELAY);
@@ -937,7 +958,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             long[] h2 = second == null ? null : imageHash(second);
             if (second != null) second.recycle();
 
-            if (h1 == null) { first.recycle(); return failCapture(node); }   // blank / FLAG_SECURE
+            if (h1 == null) { first.recycle(); return failCapture(node, true); }   // blank / FLAG_SECURE
             if (h2 != null && differingBits(h1, h2) > SAME_IMAGE_BITS) {
                 first.recycle();                                             // still animating: retry
                 continue;
@@ -948,20 +969,27 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         long hiddenAt = overlay.hideForCapture();
         Bitmap frame = capture.captureFrameAfter(hiddenAt);
         overlay.showAfterCapture();
-        if (frame == null) return failCapture(node);
+        if (frame == null) return failCapture(node, false);
         long[] h = imageHash(frame);
-        if (h == null) { frame.recycle(); return failCapture(node); }
+        if (h == null) { frame.recycle(); return failCapture(node, true); }
         return saveShot(node, a, frame, h);
     }
 
     private boolean saveShot(Node node, ScreenAnalyzer.Result a, Bitmap bitmap, long[] image) {
         if (lastCapturedImage != null && differingBits(image, lastCapturedImage) <= SAME_IMAGE_BITS) {
             Crawler.duplicatesSkipped++;
+            Node same = lastShotKey != null ? nodes.get(lastShotKey) : null;
+            node.outcome = RunReport.Outcome.DUPLICATE;
+            node.sameAs = same != null ? same.title : null;
             bitmap.recycle();
             Crawler.notifyChanged();
             return true;                              // identical to the last shot: count as done
         }
         lastCapturedImage = image;
+        lastShotKey = node.key;
+        node.captureFails = 0;
+        judge(node, a);
+        node.thumb = store.saveThumb(bitmap, node.order);
         node.shot = store.save(bitmap, node.folder, firstNonEmpty(a.title, node.title, FOLDER_DEFAULT),
                 TextUtils.join("\n", a.text));
         store.saveMap(appMap());
@@ -971,8 +999,26 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         return true;
     }
 
-    private boolean failCapture(Node node) {
-        return ++node.captureFails >= MAX_CAPTURE_FAILS;   // stop retrying a window we can't capture
+    /** Stops retrying a window that can't be captured after a few tries, and says why. */
+    private boolean failCapture(Node node, boolean blank) {
+        node.outcome = blank ? RunReport.Outcome.BLANK : RunReport.Outcome.NOT_CAPTURED;
+        return ++node.captureFails >= MAX_CAPTURE_FAILS;
+    }
+
+    /** What the screenshot is likely to show, judged from the screen it was taken of. */
+    private void judge(Node node, ScreenAnalyzer.Result a) {
+        node.note = a.networkError ? a.networkMessage : null;
+        if (!isOnline()) {
+            node.outcome = RunReport.Outcome.OFFLINE;
+        } else if (a.networkError) {
+            node.outcome = RunReport.Outcome.LOAD_ERROR;
+        } else if (a.loading) {
+            node.outcome = RunReport.Outcome.STILL_LOADING;
+        } else if (a.text.isEmpty() && !a.drawnContent) {
+            node.outcome = RunReport.Outcome.NO_TEXT;
+        } else {
+            node.outcome = RunReport.Outcome.SAVED;
+        }
     }
 
     // ---- Network ------------------------------------------------------------
@@ -1052,6 +1098,68 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             }
             appendNode(out, k, firstNonEmpty(label, "(unlabelled)"), depth + 1, children, printed);
         }
+    }
+
+    /** The run's report, built from the same tree as the app map. */
+    private RunReport report(String why) {
+        Map<String, List<Node>> children = new HashMap<>();
+        List<Node> tops = new ArrayList<>();
+        for (Node n : nodes.values()) {
+            if (n.parentKey == null || !nodes.containsKey(n.parentKey)) tops.add(n);
+            else children.computeIfAbsent(n.parentKey, k -> new ArrayList<>()).add(n);
+        }
+        java.util.Comparator<Node> byOrder = (x, y) -> x.order - y.order;
+        tops.sort(byOrder);
+        for (List<Node> list : children.values()) list.sort(byOrder);
+
+        RunReport r = new RunReport();
+        r.appLabel = Crawler.targetLabel;
+        r.appPackage = Crawler.targetPackage;
+        r.endReason = why;
+        r.picturesPath = ScreenshotStore.displayPath(Crawler.targetLabel);
+        r.startedAt = runStartedAt;
+        r.endedAt = System.currentTimeMillis();
+        r.permissionsGranted = Crawler.permissionsGranted;
+        Set<String> added = new HashSet<>();
+        for (Node top : tops) addEntries(r, top, 0, new ArrayList<>(), children, added);
+        return r;
+    }
+
+    private void addEntries(RunReport r, Node n, int depth, List<String> path,
+                            Map<String, List<Node>> children, Set<String> added) {
+        if (!added.add(n.key)) return;
+        RunReport.Entry e = new RunReport.Entry();
+        e.id = n.order;
+        e.depth = depth;
+        e.title = n.title;
+        e.via = depth == 0 ? null : n.via;
+        e.path.addAll(path);
+        e.folder = n.folder;
+        e.shot = n.shot;
+        e.thumb = n.thumb;
+        e.outcome = n.outcome;
+        e.note = n.note;
+        e.sameAs = n.sameAs;
+        e.auth = n.auth;
+        List<Node> kids = children.get(n.key);
+        Set<String> childKeys = new HashSet<>();
+        if (kids != null) for (Node k : kids) childKeys.add(k.key);
+        Set<String> linked = new HashSet<>();
+        for (Map.Entry<String, String> edge : n.edges.entrySet()) {
+            Node t = nodes.get(edge.getValue());
+            if (t == null || childKeys.contains(t.key)) continue;
+            String label = firstNonEmpty(n.edgeLabels.get(edge.getKey()), "(unlabelled)");
+            if (t == n) {
+                if (!e.inPlace.contains(label)) e.inPlace.add(label);
+            } else if (linked.add(t.key)) {
+                e.links.add(new String[]{label, String.valueOf(t.order), t.title});
+            }
+        }
+        r.entries.add(e);
+        if (kids == null) return;
+        List<String> below = new ArrayList<>(path);
+        below.add(n.title);
+        for (Node k : kids) addEntries(r, k, depth + 1, below, children, added);
     }
 
     private static String repeat(String s, int times) {

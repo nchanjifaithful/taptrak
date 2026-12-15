@@ -34,6 +34,9 @@
     <string name="hint_saves_to">Saves to %1$s</string>
 
     <string name="result_open">View latest screenshot</string>
+    <string name="result_report">Open report</string>
+    <string name="result_report_path">Report: %1$s</string>
+    <string name="no_browser">No browser to open the report. It\'s in %1$s.</string>
     <string name="summary_format">%1$s\n%2$d screenshots in %3$d folders · %4$d duplicates skipped · %5$d permissions granted</string>
     <string name="summary_complete">Exploration complete.</string>
     <string name="summary_stopped">Stopped.</string>
@@ -49,7 +52,7 @@
     <string name="status_auth_skipped">Sign-in skipped.</string>
     <string name="status_network_wait">No internet connection. Capture continues when it\'s back. ⏭ carries on offline.</string>
     <string name="status_network_back">Back online, continuing</string>
-    <string name="status_network_skipped">Continuing offline</string>
+    <string name="status_network_skipped">Continuing offline. The report marks screens captured offline.</string>
     <string name="status_loading">Waiting for the screen to finish loading…</string>
     <string name="status_retrying">The screen couldn\'t load, trying again…</string>
     <string name="status_permission_wait">Answer the permission request. ⏭ dismisses it.</string>

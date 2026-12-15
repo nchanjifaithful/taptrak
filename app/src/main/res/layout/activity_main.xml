@@ -70,6 +70,20 @@
                     android:textSize="13sp" />
 
                 <TextView
+                    android:id="@+id/resultReport"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="?android:attr/selectableItemBackground"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp"
+                    android:text="@string/result_report"
+                    android:textColor="@color/primary"
+                    android:textSize="14sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:visibility="gone" />
+
+                <TextView
                     android:id="@+id/resultOpen"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"

@@ -84,6 +84,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
             }
         });
         findViewById(R.id.resultOpen).setOnClickListener(v -> openLastShot());
+        findViewById(R.id.resultReport).setOnClickListener(v -> openReport());
         startButton.setOnClickListener(v -> onPrimaryAction());
 
         limitInput.setText(String.valueOf(prefs.getInt(KEY_LIMIT, LIMIT_DEFAULT)));
@@ -149,7 +150,11 @@ public class MainActivity extends Activity implements Crawler.Listener {
         resultCard.setVisibility(summary != null && !active ? View.VISIBLE : View.GONE);
         if (summary != null) {
             resultSummary.setText(summary);
-            resultPath.setText(ScreenshotStore.displayPath(Crawler.targetLabel));
+            String report = Crawler.lastReportPath;
+            resultPath.setText(report == null ? ScreenshotStore.displayPath(Crawler.targetLabel)
+                    : ScreenshotStore.displayPath(Crawler.targetLabel) + "\n"
+                            + getString(R.string.result_report_path, report));
+            findViewById(R.id.resultReport).setVisibility(Crawler.lastReportUri != null ? View.VISIBLE : View.GONE);
             findViewById(R.id.resultOpen).setVisibility(Crawler.lastShotUri != null ? View.VISIBLE : View.GONE);
         }
     }
@@ -259,6 +264,18 @@ public class MainActivity extends Activity implements Crawler.Listener {
                     .putString(KEY_LABEL, data.getStringExtra(AppPickerActivity.EXTRA_LABEL))
                     .apply();
             onCrawlerChanged();
+        }
+    }
+
+    private void openReport() {
+        Uri uri = Crawler.lastReportUri;
+        if (uri == null) return;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "text/html")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, getString(R.string.no_browser, Crawler.lastReportPath), Toast.LENGTH_LONG).show();
         }
     }
 

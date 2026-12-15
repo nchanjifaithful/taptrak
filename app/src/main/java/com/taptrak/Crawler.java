@@ -36,6 +36,9 @@ public final class Crawler {
     /** Summary of the last finished run, or null if there has not been one. */
     public static volatile String lastSummary;
     public static volatile Uri lastShotUri;
+    /** The last run's report, once written. */
+    public static volatile Uri lastReportUri;
+    public static volatile String lastReportPath;
 
     private static final CopyOnWriteArrayList<Listener> LISTENERS = new CopyOnWriteArrayList<>();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());

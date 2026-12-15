@@ -49,10 +49,16 @@ final class ScreenshotStore {
     private final Map<String, Integer> existing = new HashMap<>();
     private final List<Uri> savedUris = new ArrayList<>();
     private final List<File> savedFiles = new ArrayList<>();
+    /** This run's thumbnails, for the report. */
+    private final File thumbDir;
+    private static final int THUMB_WIDTH = 360;
+    private static final int THUMB_QUALITY = 72;
 
     ScreenshotStore(Context context, String appLabel) {
         this.context = context.getApplicationContext();
         this.appFolder = safeName(appLabel, "App");
+        this.thumbDir = new File(this.context.getCacheDir(), "report-thumbs");
+        writer.execute(this::clearThumbs);
         seedNumbering();
     }
 
@@ -146,6 +152,89 @@ final class ScreenshotStore {
         return name;
     }
 
+    /** Queues a small copy of the screenshot for the report. Returns its file name. */
+    String saveThumb(Bitmap bitmap, int index) {
+        int height = Math.max(1, bitmap.getHeight() * THUMB_WIDTH / Math.max(1, bitmap.getWidth()));
+        Bitmap small = Bitmap.createScaledBitmap(bitmap, THUMB_WIDTH, height, true);
+        String name = "t" + index + ".jpg";
+        writer.execute(() -> {
+            try {
+                if (!thumbDir.isDirectory() && !thumbDir.mkdirs()) return;
+                try (FileOutputStream out = new FileOutputStream(new File(thumbDir, name))) {
+                    small.compress(Bitmap.CompressFormat.JPEG, THUMB_QUALITY, out);
+                }
+            } catch (IOException | RuntimeException ignored) {
+            } finally {
+                if (small != bitmap) small.recycle();
+            }
+        });
+        return name;
+    }
+
+    private void clearThumbs() {
+        File[] files = thumbDir.listFiles();
+        if (files != null) for (File f : files) //noinspection ResultOfMethodCallIgnored
+            f.delete();
+    }
+
+    /**
+     * Writes the run's report to {@code Download/TapTrak/}, once every screenshot and thumbnail
+     * queued before it is written, and makes it the one MainActivity offers to open.
+     */
+    void saveReport(RunReport report) {
+        writer.execute(() -> {
+            try {
+                byte[] html = report.toHtml(thumbDir).getBytes(StandardCharsets.UTF_8);
+                String name = safeName(report.appLabel, "App") + " report "
+                        + new java.text.SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.US)
+                                .format(new java.util.Date(report.endedAt)) + ".html";
+                Uri uri = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                        ? reportToMediaStore(name, html) : reportToFile(name, html);
+                if (uri != null) {
+                    Crawler.lastReportUri = uri;
+                    Crawler.lastReportPath = Environment.DIRECTORY_DOWNLOADS + "/" + ROOT + "/" + name;
+                    Crawler.notifyChanged();
+                }
+            } catch (RuntimeException ignored) {
+            }
+        });
+    }
+
+    private Uri reportToMediaStore(String name, byte[] html) {
+        ContentResolver resolver = context.getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Downloads.DISPLAY_NAME, name);
+        values.put(MediaStore.Downloads.MIME_TYPE, "text/html");
+        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + ROOT);
+        Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        if (uri == null) return null;
+        try (OutputStream out = resolver.openOutputStream(uri)) {
+            if (out == null) throw new IOException("no stream");
+            out.write(html);
+        } catch (IOException e) {
+            resolver.delete(uri, null, null);
+            return null;
+        }
+        return uri;
+    }
+
+    private Uri reportToFile(String name, byte[] html) {
+        File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), ROOT);
+        if (!dir.isDirectory() && !dir.mkdirs()) return null;
+        File file = new File(dir, name);
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(html);
+        } catch (IOException e) {
+            return null;
+        }
+        final Uri[] scanned = new Uri[1];
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        MediaScannerConnection.scanFile(context, new String[]{file.getPath()}, new String[]{"text/html"},
+                (path, uri) -> { scanned[0] = uri; done.countDown(); });
+        try { done.await(5, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+        return scanned[0];
+    }
+
     /** Replaces the app map, a text file next to the screens' text files. */
     void saveMap(String text) {
         writer.execute(() -> {
@@ -185,6 +274,7 @@ final class ScreenshotStore {
         perFolder.clear();
         Crawler.lastShotUri = null;
         writer.execute(() -> {
+            clearThumbs();
             ContentResolver resolver = context.getContentResolver();
             for (Uri uri : savedUris) {
                 try { resolver.delete(uri, null, null); } catch (RuntimeException ignored) {}
