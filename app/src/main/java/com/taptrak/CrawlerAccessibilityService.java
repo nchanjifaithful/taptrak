@@ -437,7 +437,10 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         if (isNew) {
             node = new Node();
             node.key = a.pageKey;
-            node.title = firstNonEmpty(a.title, a.activity, FOLDER_DEFAULT);
+            // Single-activity apps (Flutter, Compose) share one activity name, so a screen with no
+            // visible title is better named by what was tapped to open it.
+            node.title = firstNonEmpty(a.title, lastAction != null ? lastAction.label : null,
+                    a.activity, FOLDER_DEFAULT);
             if (root == null && !a.auth) { root = node; node.pathFromRoot = new ArrayList<>(); }
             node.folder = folderFor(a, source);
             if (node.pathFromRoot == null && source != null && source.pathFromRoot != null) {
@@ -827,7 +830,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             return true;                              // identical to the last shot: count as done
         }
         lastCapturedImage = image;
-        store.save(bitmap, node.folder, firstNonEmpty(a.title, a.activity, FOLDER_DEFAULT),
+        store.save(bitmap, node.folder, firstNonEmpty(a.title, node.title, FOLDER_DEFAULT),
                 TextUtils.join("\n", a.text));
         Crawler.shotCount++;
         Crawler.folderCount = store.folderCount();

@@ -27,6 +27,8 @@ final class ScreenAnalyzer {
     private static final int MAX_DEPTH = 40;
     private static final int MAX_NODES = 2500;
     private static final int MAX_TEXT_TOKEN = 30;
+    /** Longest element label kept for folder names. */
+    private static final int MAX_LABEL = 40;
     /** Full on-screen text dumped alongside each screenshot. */
     private static final int MAX_SCREEN_TEXT_LINES = 600;
     private static final int MAX_SCREEN_TEXT_LEN = 300;
@@ -34,6 +36,12 @@ final class ScreenAnalyzer {
     private static final int MAX_TAB_GROUP = 12;
     /** Tab bars in the lower part of the screen stay put across the app's sections. */
     private static final float BOTTOM_BAR_FROM = 0.6f;
+    /** A row of tappable siblings this low on the screen is a navigation bar. */
+    private static final float BAR_FROM = 0.82f;
+    private static final int MIN_BAR_ITEMS = 3;
+    /** Share of the screen's width a tab bar spans. */
+    private static final float BAR_SPAN = 0.7f;
+    private static final int MAX_BAR_SCAN = 40;
 
     private static final Pattern DIGITS = Pattern.compile("\\d+");
     private static final Pattern NAV_CONTAINER = Pattern.compile(
@@ -48,7 +56,7 @@ final class ScreenAnalyzer {
             "^(pay( now)?|buy( now)?|send|confirm( payment)?|place order|complete purchase"
                     + "|subscribe( now)?|checkout|check out|call|call now|block|reset)$");
     /** Pressing Back does the same job, without spending a tap. */
-    private static final Pattern RETREAT = Pattern.compile("^(back|navigate up|close|cancel|dismiss)$");
+    private static final Pattern RETREAT = Pattern.compile("^(back|navigate up|close|cancel|dismiss|scrim)$");
     private static final Pattern CREDENTIAL_FIELD = Pattern.compile(
             "e-?mail|user ?name|phone|mobile number|login|account");
     private static final Pattern CODE_FIELD = Pattern.compile(
@@ -92,7 +100,10 @@ final class ScreenAnalyzer {
 
     private final Result result = new Result();
     private final List<String> listTexts = new ArrayList<>();
+    /** Labels of the fixed (non-list) controls: what a screen offers, which tells screens apart. */
+    private final Set<String> controls = new TreeSet<>();
     private final int screenHeight;
+    private int screenWidth;
     private int visited;
     private int titleTop = Integer.MAX_VALUE;
     private boolean hasPassword, hasCredentialField, hasCodeField, hasAuthAction, hasProvider;
@@ -103,6 +114,11 @@ final class ScreenAnalyzer {
     static Result analyze(AccessibilityNodeInfo root, int screenHeight, String activity) {
         ScreenAnalyzer a = new ScreenAnalyzer(screenHeight);
         a.result.activity = activity;
+        if (root != null) {
+            Rect bounds = new Rect();
+            root.getBoundsInScreen(bounds);
+            a.screenWidth = bounds.width();
+        }
         a.walk(root, 0, false, false);
         return a.finish();
     }
@@ -118,8 +134,11 @@ final class ScreenAnalyzer {
                 + TextUtils.join("|", result.structure) + "|T|"
                 + TextUtils.join("|", result.selected)).hashCode());
         // Pages that share a template but have different titles, like two settings pages, differ.
+        // So do pages offering different controls: apps built with Flutter or Compose expose no
+        // view ids, so their class skeletons alone can't tell two screens apart.
         result.pageKey = result.structuralKey + "_"
-                + Integer.toHexString(DIGITS.matcher(result.title).replaceAll("#").hashCode());
+                + Integer.toHexString((DIGITS.matcher(result.title).replaceAll("#") + "|C|"
+                        + TextUtils.join("|", controls)).hashCode());
         result.auth = hasPassword || hasCodeField || hasProvider
                 || (hasCredentialField && hasAuthAction);
         result.loading = hasProgress && result.structure.size() < 8;
@@ -156,14 +175,66 @@ final class ScreenAnalyzer {
             if (!label.isEmpty()) result.selected.add(DIGITS.matcher(label).replaceAll("#"));
         }
         if (node.isClickable() || editable) addCandidate(node, cls, id, text, desc, editable, inList, inNav);
-        considerTitle(node, text, inList);
+        considerTitle(node, text.isEmpty() ? firstLine(desc) : text, inList);
 
         // Scrollable tab strips shouldn't count as list content.
         boolean childNav = inNav || navContainer || isTabGroup(node);
         boolean childList = (inList || scrollable) && !childNav;
+        Set<Integer> bottomBar = childNav ? Collections.emptySet() : bottomBarChildren(node);
         for (int i = 0, n = node.getChildCount(); i < n; i++) {
-            walk(node.getChild(i), depth + 1, childList, childNav);
+            boolean barItem = bottomBar.contains(i);
+            walk(node.getChild(i), depth + 1, childList && !barItem, childNav || barItem);
         }
+    }
+
+    /**
+     * Children forming a bottom navigation bar: at least three tappable siblings in one row
+     * along the bottom of the screen. Catches bars that report no selected state and no ids,
+     * as Flutter and some Compose apps build them.
+     */
+    private Set<Integer> bottomBarChildren(AccessibilityNodeInfo parent) {
+        int n = parent.getChildCount();
+        if (n < MIN_BAR_ITEMS) return Collections.emptySet();
+        Rect r = new Rect();
+        java.util.Map<Integer, List<Integer>> rows = new java.util.HashMap<>();
+        for (int i = 0; i < n && i < MAX_BAR_SCAN; i++) {
+            AccessibilityNodeInfo child = parent.getChild(i);
+            if (child == null || !child.isClickable() || !child.isVisibleToUser()) continue;
+            child.getBoundsInScreen(r);
+            if (r.top < screenHeight * BAR_FROM || r.height() <= 0) continue;
+            if (TOGGLE.matcher(simpleClass(child)).find()) continue;
+            rows.computeIfAbsent(r.bottom, k -> new ArrayList<>()).add(i);
+        }
+        for (List<Integer> row : rows.values()) {
+            if (row.size() >= MIN_BAR_ITEMS && isTabRow(parent, row)) return new java.util.HashSet<>(row);
+        }
+        return Collections.emptySet();
+    }
+
+    /**
+     * Tabs span the width of the screen and are labelled, unlike a row of colour swatches or
+     * pager dots that happens to sit low on the screen.
+     */
+    private boolean isTabRow(AccessibilityNodeInfo parent, List<Integer> row) {
+        Rect r = new Rect();
+        int left = Integer.MAX_VALUE, right = Integer.MIN_VALUE, labelled = 0;
+        for (int i : row) {
+            AccessibilityNodeInfo child = parent.getChild(i);
+            if (child == null) continue;
+            child.getBoundsInScreen(r);
+            left = Math.min(left, r.left);
+            right = Math.max(right, r.right);
+            String label = trimmed(child.getText());
+            if (label.isEmpty()) label = trimmed(child.getContentDescription());
+            if (label.isEmpty()) label = firstText(child, 3);
+            if (!label.isEmpty()) labelled++;
+        }
+        return right - left >= screenWidth * BAR_SPAN && labelled * 2 > row.size();
+    }
+
+    private static String firstLine(String s) {
+        int nl = s.indexOf('\n');
+        return (nl >= 0 ? s.substring(0, nl) : s).trim();
     }
 
     /** Tappable siblings with one selected: tabs, whatever the app built them from. */
@@ -226,9 +297,13 @@ final class ScreenAnalyzer {
         node.getBoundsInScreen(r);
         if (r.width() <= 0 || r.height() <= 0) return;
 
-        String label = !text.isEmpty() ? text : !desc.isEmpty() ? desc : firstText(node, 3);
+        String full = !text.isEmpty() ? text : !desc.isEmpty() ? desc : firstText(node, 3);
+        // Flutter and Compose put a whole card's text in one description: the first line names it.
+        String label = firstLine(full);
+        if (label.length() > MAX_LABEL) label = label.substring(0, MAX_LABEL).trim();
         String lower = label.toLowerCase(Locale.US);
-        if (DESTRUCTIVE.matcher(lower).find() || DESTRUCTIVE.matcher(id.replace('_', ' ')).find()) return;
+        if (DESTRUCTIVE.matcher(full.toLowerCase(Locale.US)).find()
+                || DESTRUCTIVE.matcher(id.replace('_', ' ')).find()) return;
         if (COMMITS.matcher(lower).matches() || RETREAT.matcher(lower).matches()) return;
 
         Candidate c = new Candidate();
@@ -240,8 +315,12 @@ final class ScreenAnalyzer {
         c.selected = nav && (node.isSelected() || node.isChecked());
         c.listItem = inList && !nav;
         c.top = r.top;
+        if (!inList && !nav && !editable && !label.isEmpty() && label.length() <= MAX_TEXT_TOKEN) {
+            controls.add(DIGITS.matcher(label).replaceAll("#"));
+        }
         // Every labelled row is its own element; unlabelled ones are told apart by position.
-        c.signature = cls + "|" + id + "|" + label
+        // Numbers are folded so a label showing a live value ("Amount 12,345") stays one element.
+        c.signature = cls + "|" + id + "|" + DIGITS.matcher(full).replaceAll("#")
                 + (label.isEmpty() ? "|" + r.left + "," + r.top : "");
         // Tabs come last: a tab's content is walked to the end before moving to the next tab.
         boolean toggle = node.isCheckable() || TOGGLE.matcher(cls).find();
