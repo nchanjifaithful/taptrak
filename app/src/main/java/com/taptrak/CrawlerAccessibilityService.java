@@ -454,7 +454,13 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         }
         if (source != null && lastAction != null) {
             source.edges.put(lastAction.signature, node.key);
-            if (lastAction.listItem && !isNew) source.listDone = true; // row led to a known screen
+            // A row opening the same page another row of this list opened: it's a feed of items.
+            // Rows that change the screen in place (switches, chips) or open other known
+            // screens (a settings menu) don't count.
+            if (lastAction.listItem && !isNew && node != source
+                    && source.listTemplateNodes.containsValue(node.key)) {
+                source.listDone = true;
+            }
         }
         lastAction = null;
         // Don't re-toggle the tab we're already on.
