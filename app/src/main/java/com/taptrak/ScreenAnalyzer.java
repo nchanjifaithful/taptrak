@@ -56,6 +56,20 @@ final class ScreenAnalyzer {
     private static final Pattern COMMITS = Pattern.compile(
             "^(pay( now)?|buy( now)?|send|confirm( payment)?|place order|complete purchase"
                     + "|subscribe( now)?|checkout|check out|call|call now|block|reset)$");
+    /**
+     * Language choices, by their own name or in English. Picking one switches the whole app to
+     * another language, and the crawl would then capture every screen again in that language.
+     */
+    private static final Pattern LANGUAGE = Pattern.compile(
+            "^(english|fran[cç]ais|french|espa[nñ]ol|spanish|deutsch|german|italiano|italian"
+                    + "|portugu[eê]s|portuguese|nederlands|dutch|polski|polish|t[uü]rk[cç]e|turkish"
+                    + "|svenska|swedish|dansk|danish|norsk|norwegian|suomi|finnish|[cč]e[sš]tina|czech"
+                    + "|rom[aâ]n[aă]|romanian|magyar|hungarian|ελληνικά|greek|русский|russian"
+                    + "|українська|ukrainian|العربية|arabic|עברית|hebrew|हिन्दी|hindi|বাংলা|bengali"
+                    + "|中文|简体中文|繁體中文|chinese|日本語|japanese|한국어|korean|ไทย|thai"
+                    + "|ti[eế]ng vi[eệ]t|vietnamese|bahasa indonesia|indonesian|bahasa melayu|malay"
+                    + "|kiswahili|swahili|hausa|yor[uù]b[aá]|yoruba|igbo|amharic|አማርኛ|afrikaans"
+                    + "|filipino|tagalog|فارسی|persian|اردو|urdu)( ?\\(.*\\))?$");
     /** Pressing Back does the same job, without spending a tap. */
     private static final Pattern RETREAT = Pattern.compile("^(back|navigate up|close|cancel|dismiss|scrim)$");
     private static final Pattern CREDENTIAL_FIELD = Pattern.compile(
@@ -309,6 +323,7 @@ final class ScreenAnalyzer {
         if (DESTRUCTIVE.matcher(full.toLowerCase(Locale.US)).find()
                 || DESTRUCTIVE.matcher(id.replace('_', ' ')).find()) return;
         if (COMMITS.matcher(lower).matches() || RETREAT.matcher(lower).matches()) return;
+        if (LANGUAGE.matcher(lower).matches()) return;
 
         Candidate c = new Candidate();
         c.node = node;
