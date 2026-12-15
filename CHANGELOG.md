@@ -3,6 +3,22 @@
 Each release's notes are built from the newest section below, followed by the
 commits in that build. Add a section here when a change is worth describing.
 
+## 3.4
+
+- **A report for every run.** When a run ends, TapTrak saves an HTML report in
+  `Download/TapTrak/` and offers to open it. It lists every screen found in the app's
+  structure, with thumbnails, and puts first the screenshots that may not show the screen as
+  a user would: blank, taken offline, showing a load error, still loading or empty.
+- **Waits for screens that load from the internet.** A new screen showing a spinner or
+  "Loading…" gets up to 15 seconds to finish before it's captured. Before, a spinner only
+  counted on near-empty screens, and the wait gave up after about two seconds.
+- **Pauses while offline.** Without a connection the run waits, and continues once the
+  phone is back online. ⏭ carries on offline.
+- **Retries pages that fail to load.** A screen that says it couldn't load and offers Retry
+  gets one tap on it before it's captured.
+- **Blank screens are reported.** Screens that capture as a single colour used to be dropped
+  without a trace. The report now lists them.
+
 ## 3.3
 
 - **Flutter and Compose apps are explored properly.** Their screens expose no view ids and

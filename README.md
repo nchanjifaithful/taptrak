@@ -32,6 +32,37 @@ run still has one.
 
 A new run in the same folders continues the numbering, so earlier runs' files are kept.
 
+## The report
+
+When a run ends, TapTrak writes a report to `Download/TapTrak/<App name> report <date>.html`
+and adds **Open report** to its main screen. It's a single page that opens in any browser
+and can be shared as one file, since the thumbnails are inside it:
+
+- **Totals:** screens found, screenshots saved, how many need a look, and how many have no
+  screenshot.
+- **Needs a look:** screenshots that may not show the screen as a user would see it, each
+  with the reason in plain words and the taps that lead to it.
+- **All screens:** the app's structure as a tree, with a thumbnail of each screen (tap to
+  enlarge), the element that opens it, its screenshot's folder and file, and links to the
+  other screens it leads to. Filters show only the screens that need a look, or only the
+  ones captured fine.
+
+A screen is flagged when its screenshot came out **Blank** (a single colour: the screen hadn't
+drawn yet, or the app blocks screenshots of it), was taken **Offline**, shows a **Load error**
+such as "Couldn't connect", was **Still loading** after 15 seconds, or has **No text** on it.
+Screens that looked identical to the previous screenshot are listed as **Same as another**.
+
+## Screens that load from the internet
+
+- **New screens get time to load.** While a screen shows a spinner or a line such as
+  "Loading…", capture waits up to 15 seconds for it to finish. Screens already captured get
+  3 seconds, since they're only passed through.
+- **Offline, the run pauses.** If the phone loses its connection, the panel says so and the
+  capture continues by itself once it's back. Tap ⏭ to carry on offline instead; the report
+  marks screens captured that way.
+- **Pages that fail to load get one retry.** If a screen says it couldn't load and offers
+  Retry, Try again or Reload, TapTrak taps it once before capturing what's there.
+
 ## How it scans an app
 
 | Behaviour | How it works |
@@ -76,7 +107,7 @@ move it, and tap it to collapse or expand.
 | Button | What it does |
 |---|---|
 | ⏸ / ▶ | Pause or resume. While paused you can use the app freely. |
-| ⏭ | Appears while waiting on you: skip the sign-in screen or dismiss the permission request. |
+| ⏭ | Appears while waiting on you: skip the sign-in screen, dismiss the permission request, or carry on without an internet connection. |
 | ↻ | Restart. Deletes this run's screenshots (earlier runs are kept, and text files aren't deleted) and starts over. |
 | ⏹ | Stop and return to TapTrak. |
 
@@ -97,6 +128,7 @@ The setup list ticks each item as it's accepted.
 - **Notifications** (optional, Android 13+): shows the capture notification.
 - **Storage** (Android 9 and older only): saves to `Pictures/`.
 - **All-apps visibility** (`QUERY_ALL_PACKAGES`): fills the app list.
+- **Network state** (granted automatically): pauses the capture while the phone is offline.
 
 ## Building it
 
