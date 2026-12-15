@@ -58,6 +58,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private static final String FOLDER_SIGN_IN = "Sign-in";
     private static final String FOLDER_DEFAULT = "Screen";
     private static final String DUMMY_TEXT = "test";
+    private static final java.util.regex.Pattern ACCOUNT_PROMPT = java.util.regex.Pattern.compile(
+            "choose an account|use another account|add another account|continue as|sign in|signing in");
 
     // Timing.
     private static final long FIRST_STEP_DELAY = 1200;
@@ -350,7 +352,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
                 reschedule(LOADING_POLL_DELAY);
             } else if (isPermissionDialog(pkg)) {
                 enterPermissionWait();
-            } else if (isExternalAuth(pkg) || pkg.equals(SYSTEM_UI)) {
+            } else if ((isExternalAuth(pkg) && looksLikeSignIn(root)) || pkg.equals(SYSTEM_UI)) {
                 enterAuthWait(null);
             } else if (pkg.equals(launcherPkg) || pkg.isEmpty()) {
                 if (seenTarget) onLost(); else reschedule(LOADING_POLL_DELAY);
@@ -702,6 +704,20 @@ public class CrawlerAccessibilityService extends AccessibilityService {
 
     private static boolean isExternalAuth(String pkg) {
         return pkg.startsWith("com.google.android.gms") || pkg.contains("credentialmanager");
+    }
+
+    /**
+     * Play services also shows help pages, feedback forms and licences; only an account picker
+     * or sign-in form is worth waiting on. Anything else is left with Back like any other app.
+     */
+    private boolean looksLikeSignIn(AccessibilityNodeInfo root) {
+        if (pkgOf(root).contains("credentialmanager")) return true;
+        ScreenAnalyzer.Result a = analyze(root);
+        if (a.auth) return true;
+        for (String line : a.text) {
+            if (ACCOUNT_PROMPT.matcher(line.toLowerCase(java.util.Locale.ROOT)).find()) return true;
+        }
+        return false;
     }
 
     private static boolean isBiometricPrompt(AccessibilityNodeInfo root) {
