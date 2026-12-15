@@ -47,6 +47,7 @@ final class ScreenAnalyzer {
     private static final Pattern NAV_CONTAINER = Pattern.compile(
             "bottomnav|bottom_nav|bottombar|bottom_bar|navigationbar|navigationrail|tablayout"
                     + "|tab_layout|tabrow|tabbar|tab_bar|navigationview|nav_view|navview");
+    private static final Pattern DRAWN = Pattern.compile("WebView|SurfaceView|TextureView");
     private static final Pattern TOGGLE = Pattern.compile("Switch|CheckBox|RadioButton|ToggleButton");
     /** Never tapped, because they end the session or destroy data. */
     private static final Pattern DESTRUCTIVE = Pattern.compile(
@@ -96,6 +97,8 @@ final class ScreenAnalyzer {
         AccessibilityNodeInfo scrollable;
         boolean auth;
         boolean loading;
+        /** Web, canvas or video content, whose insides accessibility can't describe. */
+        boolean drawnContent;
     }
 
     private final Result result = new Result();
@@ -161,6 +164,7 @@ final class ScreenAnalyzer {
 
         result.structure.add(id.isEmpty() ? cls : cls + "#" + id);
         if (cls.contains("ProgressBar")) hasProgress = true;
+        if (DRAWN.matcher(cls).find()) result.drawnContent = true;
         if (scrollable && result.scrollable == null) result.scrollable = node;
 
         String text = editable ? "" : trimmed(node.getText());

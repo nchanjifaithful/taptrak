@@ -497,7 +497,9 @@ public class CrawlerAccessibilityService extends AccessibilityService {
 
         if (node.scrolls < MAX_SCROLLS_PER_NODE && scroll(node, a)) { reschedule(STEP_DELAY); return; }
 
-        if (a.candidates.size() < SPARSE_ELEMENTS && node.gridTaps < GRID_COLUMNS * GRID_ROWS) {
+        // Blind taps only help where the screen is drawn (games, web, video) or says next to nothing.
+        boolean opaque = a.drawnContent || a.text.size() < SPARSE_ELEMENTS;
+        if (opaque && a.candidates.size() < SPARSE_ELEMENTS && node.gridTaps < GRID_COLUMNS * GRID_ROWS) {
             gridTap(node);
             reschedule(STEP_DELAY);
             return;
