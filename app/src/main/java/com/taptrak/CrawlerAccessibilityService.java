@@ -17,6 +17,7 @@ import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -89,6 +90,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private static final int MAX_FRONTIER_TRIES = 4;  // give up on an unreachable frontier node
     private static final int MAX_LOADING_POLLS = 12;
     private static final int CLEAR_POLLS_TO_RESUME = 2;
+    /** Polls a hidden window must stay in front before it counts as a system prompt. */
+    private static final int HIDDEN_POLLS_TO_WAIT = 4;
 
     // Blind-tap grid for games / canvas / WebView that expose little to tap by name.
     private static final int SPARSE_ELEMENTS = 3;
@@ -164,6 +167,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private int foreignBacks;
     private int loadingPolls;
     private int clearPolls;
+    private int hiddenPolls;
     private int grantedBeforePrompt;
     private boolean seenTarget;
 
@@ -286,6 +290,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         relaunches = 0;
         foreignBacks = 0;
         loadingPolls = 0;
+        hiddenPolls = 0;
         seenTarget = false;
         Crawler.state = Crawler.State.RUNNING;
         if (launchTarget()) {
@@ -338,7 +343,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
 
             if (Crawler.shotCount >= Crawler.maxShots) { finish(getString(R.string.summary_limit)); return; }
             if (++steps > MAX_STEPS) { finish(getString(R.string.summary_complete)); return; }
-            if (root == null) { reschedule(LOADING_POLL_DELAY); return; }
+            if (root == null) { onNoRoot(); return; }
+            hiddenPolls = 0;
 
             if (pkg.equals(getPackageName()) || (pkg.equals(SYSTEM_UI) && !isBiometricPrompt(root))) {
                 reschedule(LOADING_POLL_DELAY);
@@ -359,6 +365,35 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             Crawler.status("Step error: " + e.getClass().getSimpleName());
             reschedule(LOADING_POLL_DELAY);
         }
+    }
+
+    /**
+     * No readable window in front. Since Android 14, system permission prompts are hidden from
+     * accessibility services that aren't assistive tools: the window is there and focused, but
+     * its contents aren't. Once one has stayed up for a moment, wait for the user to answer it.
+     */
+    private void onNoRoot() {
+        if (seenTarget && hiddenAppWindowInFront()) {
+            if (++hiddenPolls >= HIDDEN_POLLS_TO_WAIT) {
+                hiddenPolls = 0;
+                enterPermissionWait();
+                return;
+            }
+        } else {
+            hiddenPolls = 0;
+        }
+        reschedule(LOADING_POLL_DELAY);
+    }
+
+    private boolean hiddenAppWindowInFront() {
+        List<AccessibilityWindowInfo> windows = getWindows();
+        if (windows == null) return false;
+        for (AccessibilityWindowInfo w : windows) {
+            if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+            if (!w.isActive() && !w.isFocused()) continue;
+            if (w.getRoot() == null) return true;
+        }
+        return false;
     }
 
     /** On the target app: settle, identify the node, capture it, then act. */
