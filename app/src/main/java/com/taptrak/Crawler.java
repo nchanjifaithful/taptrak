@@ -18,7 +18,7 @@ public final class Crawler {
 
     private Crawler() {}
 
-    public enum State { IDLE, RUNNING, PAUSED, WAITING_AUTH, WAITING_PERMISSION }
+    public enum State { IDLE, RUNNING, PAUSED, WAITING_AUTH, WAITING_PERMISSION, WAITING_NETWORK }
 
     public interface Listener { void onCrawlerChanged(); }
 

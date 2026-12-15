@@ -48,6 +48,18 @@ final class ScreenAnalyzer {
             "bottomnav|bottom_nav|bottombar|bottom_bar|navigationbar|navigationrail|tablayout"
                     + "|tab_layout|tabrow|tabbar|tab_bar|navigationview|nav_view|navview");
     private static final Pattern DRAWN = Pattern.compile("WebView|SurfaceView|TextureView");
+    /** Short status lines an app shows while content is on its way. */
+    private static final Pattern LOADING_TEXT = Pattern.compile(
+            "^(loading|please wait|fetching|connecting|refreshing|syncing|chargement|cargando)\\b.{0,20}$");
+    /** Messages that a page couldn't load its content, usually for want of a connection. */
+    private static final Pattern NETWORK_ERROR = Pattern.compile(
+            "no internet|no connection|not connected|you'?re offline|you are offline|currently offline"
+                    + "|check your (internet |network )?connection|network error|network is unavailable"
+                    + "|connection (failed|error|lost|timed out|problem)|unable to connect|couldn'?t connect"
+                    + "|can'?t connect|could not connect|failed to load|couldn'?t load|could not load"
+                    + "|unable to load|something went wrong|server error|request timed out"
+                    + "|err_internet_disconnected|err_name_not_resolved|webpage not available"
+                    + "|pas de connexion|sin conexi[oó]n");
     private static final Pattern TOGGLE = Pattern.compile("Switch|CheckBox|RadioButton|ToggleButton");
     /** Never tapped, because they end the session or destroy data. */
     private static final Pattern DESTRUCTIVE = Pattern.compile(
@@ -111,6 +123,10 @@ final class ScreenAnalyzer {
         AccessibilityNodeInfo scrollable;
         boolean auth;
         boolean loading;
+        /** The screen says it couldn't load something, usually for want of a connection. */
+        boolean networkError;
+        /** The line that said so. */
+        String networkMessage;
         /** Web, canvas or video content, whose insides accessibility can't describe. */
         boolean drawnContent;
     }
@@ -125,6 +141,7 @@ final class ScreenAnalyzer {
     private int titleTop = Integer.MAX_VALUE;
     private boolean hasPassword, hasCredentialField, hasCodeField, hasAuthAction, hasProvider;
     private boolean hasProgress;
+    private boolean hasLoadingText;
 
     private ScreenAnalyzer(int screenHeight) { this.screenHeight = screenHeight; }
 
@@ -158,7 +175,9 @@ final class ScreenAnalyzer {
                         + TextUtils.join("|", controls)).hashCode());
         result.auth = hasPassword || hasCodeField || hasProvider
                 || (hasCredentialField && hasAuthAction);
-        result.loading = hasProgress && result.structure.size() < 8;
+        // A spinner, or a line saying content is loading. Determinate progress bars (a budget's
+        // share spent, say) stay put and don't count.
+        result.loading = hasProgress || hasLoadingText;
         Collections.sort(result.candidates, (a, b) -> a.priority != b.priority
                 ? b.priority - a.priority
                 : a.top - b.top);
@@ -177,7 +196,7 @@ final class ScreenAnalyzer {
         boolean navContainer = NAV_CONTAINER.matcher((cls + " " + id).toLowerCase(Locale.US)).find();
 
         result.structure.add(id.isEmpty() ? cls : cls + "#" + id);
-        if (cls.contains("ProgressBar")) hasProgress = true;
+        if (cls.contains("ProgressBar") && node.getRangeInfo() == null) hasProgress = true;
         if (DRAWN.matcher(cls).find()) result.drawnContent = true;
         if (scrollable && result.scrollable == null) result.scrollable = node;
 
@@ -279,6 +298,12 @@ final class ScreenAnalyzer {
         if (result.text.size() >= MAX_SCREEN_TEXT_LINES) return;
         if (!result.text.isEmpty() && result.text.get(result.text.size() - 1).equals(s)) return;
         result.text.add(s);
+        String lower = s.toLowerCase(Locale.ROOT);
+        if (LOADING_TEXT.matcher(lower).find()) hasLoadingText = true;
+        if (!result.networkError && s.length() <= 160 && NETWORK_ERROR.matcher(lower).find()) {
+            result.networkError = true;
+            result.networkMessage = firstLine(s);
+        }
     }
 
     private void addLabel(String text, boolean inList) {

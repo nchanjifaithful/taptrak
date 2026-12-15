@@ -3,6 +3,9 @@ package com.taptrak;
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
 import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -61,6 +64,9 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private static final String FOLDER_SIGN_IN = "Sign-in";
     private static final String FOLDER_DEFAULT = "Screen";
     private static final String DUMMY_TEXT = "test";
+    /** Buttons an app offers on a page that failed to load. */
+    private static final java.util.regex.Pattern RETRY = java.util.regex.Pattern.compile(
+            "^(retry|try again|reload|refresh|r[ée]essayer|reintentar)$");
     private static final java.util.regex.Pattern ACCOUNT_PROMPT = java.util.regex.Pattern.compile(
             "choose an account|use another account|add another account|continue as|sign in|signing in");
 
@@ -70,6 +76,13 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private static final long AFTER_BACK_DELAY = 250;
     private static final long WAIT_POLL_DELAY = 500;
     private static final long LOADING_POLL_DELAY = 150;
+    /** How long a new screen may show a loading indicator before it's captured as it is. */
+    private static final long MAX_LOAD_WAIT = 15000;
+    /** The same, for a screen already captured: it's only passed through on the way elsewhere. */
+    private static final long MAX_LOAD_WAIT_KNOWN = 3000;
+    private static final long AFTER_RETRY_DELAY = 1500;
+    /** Retry taps on a page that failed to load, before it's captured with its error. */
+    private static final int MAX_ERROR_RETRIES = 1;
 
     // Settle gate.
     private static final long EVENT_DEBOUNCE = 350;   // a11y events must be silent this long
@@ -96,7 +109,6 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private static final int MAX_FOREIGN_BACKS = 4;
     private static final int MAX_RELAUNCHES = 80;
     private static final int MAX_FRONTIER_TRIES = 4;  // give up on an unreachable frontier node
-    private static final int MAX_LOADING_POLLS = 12;
     private static final int CLEAR_POLLS_TO_RESUME = 2;
     /** Polls a hidden window must stay in front before it counts as a system prompt. */
     private static final int HIDDEN_POLLS_TO_WAIT = 4;
@@ -176,7 +188,10 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private int steps;
     private int relaunches;
     private int foreignBacks;
-    private int loadingPolls;
+    private long loadingSince;
+    /** The user chose to carry on without a connection; cleared once it's back. */
+    private boolean offlineAccepted;
+    private final Map<String, Integer> errorRetries = new HashMap<>();
     private int clearPolls;
     private int hiddenPolls;
     private int grantedBeforePrompt;
@@ -263,6 +278,10 @@ public class CrawlerAccessibilityService extends AccessibilityService {
                 case WAITING_PERMISSION:
                     performGlobalAction(GLOBAL_ACTION_BACK);
                     break;
+                case WAITING_NETWORK:
+                    offlineAccepted = true;
+                    resumeRunning(getString(R.string.status_network_skipped));
+                    break;
                 default:
                     break;
             }
@@ -299,7 +318,9 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         steps = 0;
         relaunches = 0;
         foreignBacks = 0;
-        loadingPolls = 0;
+        loadingSince = 0;
+        offlineAccepted = false;
+        errorRetries.clear();
         hiddenPolls = 0;
         seenTarget = false;
         Crawler.state = Crawler.State.RUNNING;
@@ -354,6 +375,12 @@ public class CrawlerAccessibilityService extends AccessibilityService {
 
             if (Crawler.shotCount >= Crawler.maxShots) { finish(getString(R.string.summary_limit)); return; }
             if (++steps > MAX_STEPS) { finish(getString(R.string.summary_complete)); return; }
+            if (isOnline()) {
+                offlineAccepted = false;
+            } else if (!offlineAccepted) {
+                enterNetworkWait();
+                return;
+            }
             if (root == null) { onNoRoot(); return; }
             hiddenPolls = 0;
 
@@ -416,12 +443,20 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             return;
         }
         ScreenAnalyzer.Result a = analyze(root);
-        if (a.loading && loadingPolls < MAX_LOADING_POLLS && !settled) {
-            loadingPolls++;
-            reschedule(LOADING_POLL_DELAY);
-            return;
+        Node known = nodes.get(a.pageKey);
+        boolean fresh = known == null || !known.captured;
+        if (a.loading) {
+            // Content coming over the network: give it time to arrive before capturing.
+            long now = SystemClock.uptimeMillis();
+            if (loadingSince == 0) loadingSince = now;
+            if (now - loadingSince < (fresh ? MAX_LOAD_WAIT : MAX_LOAD_WAIT_KNOWN)) {
+                if (fresh) Crawler.status(getString(R.string.status_loading));
+                reschedule(LOADING_POLL_DELAY);
+                return;
+            }
         }
-        loadingPolls = 0;
+        loadingSince = 0;
+        if (a.networkError && fresh && retryFailedLoad(a)) return;
 
         Node node = resolveNode(a);
         current = node;
@@ -435,6 +470,21 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         if (!node.captured) node.captured = captureStable(node, a);
 
         chooseAndAct(node, a);
+    }
+
+    /** Taps the page's Retry button once, in case the failure was a passing one. */
+    private boolean retryFailedLoad(ScreenAnalyzer.Result a) {
+        int tries = errorRetries.getOrDefault(a.pageKey, 0);
+        if (tries >= MAX_ERROR_RETRIES) return false;
+        for (ScreenAnalyzer.Candidate c : a.candidates) {
+            if (c.label == null || !RETRY.matcher(c.label.toLowerCase(java.util.Locale.ROOT)).matches()) continue;
+            errorRetries.put(a.pageKey, tries + 1);
+            Crawler.status(getString(R.string.status_retrying));
+            tapCandidate(c);
+            reschedule(AFTER_RETRY_DELAY);
+            return true;
+        }
+        return false;
     }
 
     /** Find or create the node for this screen, and record the edge that reached it. */
@@ -760,7 +810,12 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     }
 
     private void stepWaiting(Crawler.State state, AccessibilityNodeInfo root, String pkg) {
-        if (state == Crawler.State.WAITING_PERMISSION) {
+        if (state == Crawler.State.WAITING_NETWORK) {
+            if (isOnline()) {
+                resumeRunning(getString(R.string.status_network_back));
+                return;
+            }
+        } else if (state == Crawler.State.WAITING_PERMISSION) {
             if (root != null && !isPermissionDialog(pkg)) {
                 int gained = grantedPermissionCount() - grantedBeforePrompt;
                 if (gained > 0) Crawler.permissionsGranted += gained;
@@ -918,6 +973,22 @@ public class CrawlerAccessibilityService extends AccessibilityService {
 
     private boolean failCapture(Node node) {
         return ++node.captureFails >= MAX_CAPTURE_FAILS;   // stop retrying a window we can't capture
+    }
+
+    // ---- Network ------------------------------------------------------------
+
+    private boolean isOnline() {
+        ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+        if (cm == null) return true;
+        Network network = cm.getActiveNetwork();
+        NetworkCapabilities caps = network == null ? null : cm.getNetworkCapabilities(network);
+        return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+    }
+
+    private void enterNetworkWait() {
+        Crawler.state = Crawler.State.WAITING_NETWORK;
+        Crawler.status(getString(R.string.status_network_wait));
+        reschedule(WAIT_POLL_DELAY);
     }
 
     // ---- App map ------------------------------------------------------------

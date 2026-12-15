@@ -103,6 +103,7 @@ final class OverlayController implements Crawler.Listener {
                 break;
             case WAITING_AUTH:
             case WAITING_PERMISSION:
+            case WAITING_NETWORK:
                 dotColor = R.color.overlay_waiting;
                 actionIcon = R.drawable.ic_skip;
                 actionLabel = R.string.overlay_skip;
@@ -118,7 +119,8 @@ final class OverlayController implements Crawler.Listener {
         pause.setContentDescription(service.getString(actionLabel));
 
         // A waiting panel asks for attention, so don't leave it collapsed.
-        if (state == Crawler.State.WAITING_AUTH || state == Crawler.State.WAITING_PERMISSION) {
+        if (state == Crawler.State.WAITING_AUTH || state == Crawler.State.WAITING_PERMISSION
+                || state == Crawler.State.WAITING_NETWORK) {
             details.setVisibility(View.VISIBLE);
         }
     }

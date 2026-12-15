@@ -47,6 +47,11 @@
     <string name="status_auth_wait">Sign in, and capture continues by itself. ⏭ skips this screen.</string>
     <string name="status_auth_done">✓ Signed in. Resuming…</string>
     <string name="status_auth_skipped">Sign-in skipped.</string>
+    <string name="status_network_wait">No internet connection. Capture continues when it\'s back. ⏭ carries on offline.</string>
+    <string name="status_network_back">Back online, continuing</string>
+    <string name="status_network_skipped">Continuing offline</string>
+    <string name="status_loading">Waiting for the screen to finish loading…</string>
+    <string name="status_retrying">The screen couldn\'t load, trying again…</string>
     <string name="status_permission_wait">Answer the permission request. ⏭ dismisses it.</string>
     <string name="status_permission_granted">✓ Permission granted.</string>
     <string name="status_permission_declined">Permission not granted. Continuing…</string>
