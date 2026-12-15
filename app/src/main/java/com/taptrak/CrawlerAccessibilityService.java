@@ -42,9 +42,10 @@ import java.util.Set;
  * progress spinner is showing, then confirms with two still frames before saving. Anything still
  * animating is rejected and retried.
  *
- * <p>Navigation is hybrid: to reach the next unexplored screen it first tries the system Back
- * button, and when that fails or it ends up somewhere unexpected it relaunches the app and
- * replays the recorded tap-path to the target.
+ * <p>Navigation follows the graph: from wherever it is, it taps along the shortest chain of known
+ * edges to the nearest screen with work left. When the graph knows no way there it presses Back,
+ * and failing that relaunches the app and routes from wherever the app opens, which need not be
+ * the first screen it saw (onboarding and sign-in screens usually don't come back).
  *
  * <p>Scope: for testing apps you own or are authorised to test. FLAG_SECURE is not bypassed —
  * protected windows capture blank and are skipped.
@@ -85,9 +86,12 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private static final int MAX_TAPS_PER_NODE = 400;
     /** Distinct same-layout pages a list's rows may open before the rest count as the same page. */
     private static final int MAX_SAME_TEMPLATE_PAGES = 10;
-    private static final int MAX_BACKS_SEARCH = 4;    // Back tries before falling back to replay
+    private static final int MAX_BACKS_SEARCH = 4;    // Back tries before relaunching
+    /** Route taps in a row without new work before the target counts as unreachable. */
+    private static final int MAX_ROUTE_TAPS = 40;
+    private static final int MAX_STALE_EDGES = 8;
+    private static final int MAX_SPLASH_WAITS = 10;
     private static final int MAX_FOREIGN_BACKS = 4;
-    private static final int MAX_REPLAY_FAILS = 3;
     private static final int MAX_RELAUNCHES = 80;
     private static final int MAX_FRONTIER_TRIES = 4;  // give up on an unreachable frontier node
     private static final int MAX_LOADING_POLLS = 12;
@@ -109,16 +113,16 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private static final float STATUS_BAR_FRACTION = 0.05f;
     private static final int BLANK_LUMA_RANGE = 6;
 
-    private enum Nav { EXPLORE, BACK_SEARCH, REPLAY }
+    private enum Nav { EXPLORE, BACK_SEARCH, RELAUNCHED }
 
     private static final class Node {
         String key;
         String title;
         String folder;
-        List<String> pathFromRoot;            // action signatures from the root node
         final Set<String> actions = new HashSet<>();
         final Set<String> tried = new HashSet<>();
         final Map<String, String> edges = new HashMap<>(); // action signature -> target node key
+        int order;                            // discovery order
         boolean captured;
         boolean exhausted;
         boolean listDone;                     // a list row here already led to a known screen
@@ -158,10 +162,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
 
     private Nav nav = Nav.EXPLORE;
     private int backsLeft;
-    private List<String> replayPath;
-    private int replayIndex;
-    private Node replayTarget;
-    private int replayFails;
+    private int routeTaps;
+    private int splashWaits;
 
     private long[] lastCapturedImage;
     private int steps;
@@ -283,10 +285,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         authNode = null;
         lastAction = null;
         nav = Nav.EXPLORE;
-        replayPath = null;
-        replayTarget = null;
-        replayIndex = 0;
-        replayFails = 0;
+        routeTaps = 0;
+        backsLeft = 0;
         lastCapturedImage = null;
         steps = 0;
         relaunches = 0;
@@ -441,11 +441,9 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             // visible title is better named by what was tapped to open it.
             node.title = firstNonEmpty(a.title, lastAction != null ? lastAction.label : null,
                     a.activity, FOLDER_DEFAULT);
-            if (root == null && !a.auth) { root = node; node.pathFromRoot = new ArrayList<>(); }
+            if (root == null && !a.auth) root = node;
             node.folder = folderFor(a, source);
-            if (node.pathFromRoot == null && source != null && source.pathFromRoot != null) {
-                node.pathFromRoot = append(source.pathFromRoot, lastAction.signature);
-            }
+            node.order = nodes.size();
             nodes.put(node.key, node);
             if (source != null && lastAction.listItem) {
                 source.listTemplateCounts.merge(a.structuralKey, 1, Integer::sum);
@@ -493,13 +491,15 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         // Record the elements this screen exposes.
         for (ScreenAnalyzer.Candidate c : a.candidates) node.actions.add(c.signature);
 
-        if (nav == Nav.REPLAY) { continueReplay(node, a); return; }
-
-        // Returned to a node with work left: resume normal exploration.
-        if (nav == Nav.BACK_SEARCH && untriedCandidate(node, a) != null) nav = Nav.EXPLORE;
-
+        // Work left here, wherever navigation was heading: do it.
         ScreenAnalyzer.Candidate next = untriedCandidate(node, a);
-        if (next != null) { execute(node, next); reschedule(STEP_DELAY); return; }
+        if (next != null) {
+            nav = Nav.EXPLORE;
+            routeTaps = 0;
+            execute(node, next);
+            reschedule(STEP_DELAY);
+            return;
+        }
 
         if (node.scrolls < MAX_SCROLLS_PER_NODE && scroll(node, a)) { reschedule(STEP_DELAY); return; }
 
@@ -512,7 +512,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         }
 
         node.exhausted = true;
-        goToFrontier();
+        goToFrontier(node, a);
     }
 
     /** The next element worth tapping here, skipping dead ends and repeated list rows. */
@@ -586,72 +586,115 @@ public class CrawlerAccessibilityService extends AccessibilityService {
 
     // ---- Navigation to the next unexplored screen ---------------------------
 
-    private void goToFrontier() {
-        Node target = frontier();
-        if (target == null) { finish(getString(R.string.summary_complete)); return; }
+    /** Heads for the nearest screen with work left: along known edges, else Back, else relaunch. */
+    private void goToFrontier(Node from, ScreenAnalyzer.Result a) {
+        if (frontier() == null) { finish(getString(R.string.summary_complete)); return; }
 
+        for (int stale = 0; stale < MAX_STALE_EDGES; stale++) {
+            Route route = nearestUnfinished(from);
+            if (route == null) break;
+            if (++routeTaps > MAX_ROUTE_TAPS) {
+                // Edges keep leading somewhere else: stop chasing this screen.
+                route.target.frontierTries++;
+                if (route.target.frontierTries > MAX_FRONTIER_TRIES) route.target.exhausted = true;
+                routeTaps = 0;
+                break;
+            }
+            ScreenAnalyzer.Candidate step = findBySignature(a, route.firstStep);
+            if (step != null) {
+                nav = Nav.EXPLORE;
+                execute(from, step);
+                reschedule(STEP_DELAY);
+                return;
+            }
+            from.edges.remove(route.firstStep);           // the element is gone: forget that edge
+        }
+
+        if (nav == Nav.RELAUNCHED && a.candidates.isEmpty() && ++splashWaits <= MAX_SPLASH_WAITS) {
+            reschedule(WAIT_POLL_DELAY);                  // still on a splash screen
+            return;
+        }
+        if (nav == Nav.RELAUNCHED) {
+            // Freshly opened and no known way on: what's left can't be reached from the start.
+            giveUpUnreachable(from);
+            if (frontier() == null) { finish(getString(R.string.summary_complete)); return; }
+        }
         if (nav != Nav.BACK_SEARCH) { nav = Nav.BACK_SEARCH; backsLeft = MAX_BACKS_SEARCH; }
         if (backsLeft > 0) {
             backsLeft--;
             performGlobalAction(GLOBAL_ACTION_BACK);     // cheap retreat; may land on work to do
             reschedule(AFTER_BACK_DELAY);
         } else {
-            startReplay(target);                          // reliable: relaunch and replay the path
+            relaunch();
         }
     }
 
-    /** The unexplored node reachable with the shortest recorded path from the root. */
+    private static final class Route {
+        Node target;
+        String firstStep;
+    }
+
+    /** Breadth-first over known edges: the closest unfinished screen and the first tap toward it. */
+    private Route nearestUnfinished(Node from) {
+        Map<String, String> firstStep = new HashMap<>();   // node key -> first edge from `from`
+        java.util.ArrayDeque<Node> queue = new java.util.ArrayDeque<>();
+        Set<String> seen = new HashSet<>();
+        seen.add(from.key);
+        queue.add(from);
+        while (!queue.isEmpty()) {
+            Node n = queue.poll();
+            for (Map.Entry<String, String> e : n.edges.entrySet()) {
+                Node t = nodes.get(e.getValue());
+                if (t == null || !seen.add(t.key)) continue;
+                String first = n == from ? e.getKey() : firstStep.get(n.key);
+                firstStep.put(t.key, first);
+                if (isUnfinished(t)) {
+                    Route r = new Route();
+                    r.target = t;
+                    r.firstStep = first;
+                    return r;
+                }
+                queue.add(t);
+            }
+        }
+        return null;
+    }
+
+    /** Marks unfinished screens with no known route from here as done: nothing more can be done. */
+    private void giveUpUnreachable(Node from) {
+        for (Node n : nodes.values()) {
+            if (n != from && isUnfinished(n)) {
+                n.frontierTries++;
+                if (n.frontierTries > MAX_FRONTIER_TRIES) n.exhausted = true;
+            }
+        }
+    }
+
+    private boolean isUnfinished(Node n) {
+        if (n.exhausted) return false;
+        if (n.frontierTries > MAX_FRONTIER_TRIES) { n.exhausted = true; return false; }
+        return !n.tried.containsAll(n.actions);
+    }
+
+    /** Any screen with work left, or null when the whole reachable app is done. */
     private Node frontier() {
         Node best = null;
-        int bestLen = Integer.MAX_VALUE;
         for (Node n : nodes.values()) {
-            if (n.exhausted || n.pathFromRoot == null) continue;
-            if (n.frontierTries > MAX_FRONTIER_TRIES) { n.exhausted = true; continue; }
-            if (n.tried.containsAll(n.actions)) continue;    // nothing left to try here
-            if (n.pathFromRoot.size() < bestLen) { best = n; bestLen = n.pathFromRoot.size(); }
+            if (isUnfinished(n) && (best == null || n.order < best.order)) best = n;
         }
         return best;
     }
 
-    private void startReplay(Node target) {
+    private void relaunch() {
         if (++relaunches > MAX_RELAUNCHES || !launchTarget()) {
             finish(getString(R.string.summary_complete));
             return;
         }
-        nav = Nav.REPLAY;
-        replayTarget = target;
-        replayPath = target.pathFromRoot == null ? new ArrayList<>() : new ArrayList<>(target.pathFromRoot);
-        replayIndex = 0;
-        replayFails = 0;
+        nav = Nav.RELAUNCHED;
+        splashWaits = 0;
+        lastAction = null;
         Crawler.status(getString(R.string.status_exploring));
         reschedule(FIRST_STEP_DELAY);
-    }
-
-    private void continueReplay(Node node, ScreenAnalyzer.Result a) {
-        if (replayPath == null || replayIndex >= replayPath.size()) {
-            nav = Nav.EXPLORE;                 // arrived at (or past) the target
-            ScreenAnalyzer.Candidate next = untriedCandidate(node, a);
-            if (next != null) { execute(node, next); reschedule(STEP_DELAY); }
-            else { node.exhausted = true; goToFrontier(); }
-            return;
-        }
-        ScreenAnalyzer.Candidate step = findBySignature(a, replayPath.get(replayIndex));
-        if (step != null) {
-            replayIndex++;
-            execute(node, step);
-            reschedule(STEP_DELAY);
-            return;
-        }
-        // Path no longer matches the live UI.
-        if (++replayFails > MAX_REPLAY_FAILS) {
-            if (replayTarget != null) { replayTarget.frontierTries++; replayTarget.exhausted = replayTarget.frontierTries > MAX_FRONTIER_TRIES; }
-            nav = Nav.EXPLORE;
-            ScreenAnalyzer.Candidate next = untriedCandidate(node, a);
-            if (next != null) { execute(node, next); reschedule(STEP_DELAY); }
-            else goToFrontier();
-        } else {
-            startReplay(replayTarget);         // relaunch and try the path again from the top
-        }
     }
 
     private static ScreenAnalyzer.Candidate findBySignature(ScreenAnalyzer.Result a, String signature) {
@@ -668,9 +711,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     }
 
     private void onLost() {
-        Node target = frontier();
-        if (target == null) finish(getString(R.string.summary_complete));
-        else startReplay(target);
+        if (frontier() == null) finish(getString(R.string.summary_complete));
+        else relaunch();
     }
 
     // ---- Waiting on the user ------------------------------------------------
@@ -859,12 +901,6 @@ public class CrawlerAccessibilityService extends AccessibilityService {
 
     private static String pkgOf(AccessibilityNodeInfo root) {
         return root == null || root.getPackageName() == null ? "" : root.getPackageName().toString();
-    }
-
-    private static List<String> append(List<String> path, String step) {
-        List<String> copy = new ArrayList<>(path);
-        copy.add(step);
-        return copy;
     }
 
     private static String nest(String parent, String name) {
