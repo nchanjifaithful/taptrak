@@ -3,6 +3,36 @@
 Each release's notes are built from the newest section below, followed by the
 commits in that build. Add a section here when a change is worth describing.
 
+## 3.3
+
+- **Flutter and Compose apps are explored properly.** Their screens expose no view ids and
+  put their text in descriptions, so most screens looked identical and were never captured,
+  and every file was named "Main". Screens are now told apart by their title and controls,
+  titles are read from descriptions, and a row of tappable items along the bottom counts as
+  tabs. On a Flutter test app a run went from 7 screens to 54.
+- **Permission requests are noticed again on Android 14+.** Android hides their contents from
+  TapTrak, so the crawl carried on without pausing and counted no permissions. It now spots
+  the hidden window in front of the app and waits for your answer.
+- **It no longer gets lost after onboarding.** It used to return to unfinished screens by
+  reopening the app and replaying taps from the first screen it saw, which fails once an
+  onboarding or sign-in screen stops appearing. It now follows the taps it knows from wherever
+  it is, and the run no longer ends early after dozens of relaunches.
+- **App map.** `App map.txt` shows the app's structure as a tree of screens, the taps between
+  them and each screenshot's path.
+- **Menus are walked in full.** A row that changes its screen in place, such as a switch, no
+  longer makes the rest of its list count as already explored.
+- **Fewer wasted taps.** Labels showing live values ("Amount 12,345") count as one element,
+  bottom-sheet scrims aren't tapped, and blind grid taps are kept for games, web content and
+  near-empty screens.
+- **Help pages no longer stall the run.** Only a Play services screen that asks you to sign in
+  or choose an account pauses the crawl.
+- **Runs don't overwrite each other's text files.** A new run continues each folder's numbering.
+- **Language choices aren't tapped.** Picking another language made the crawl capture the
+  app a second time in that language.
+- **The main screen gets its own folder.** The first screen with a bottom tab bar goes in
+  `Home`, and screens shown before it, such as onboarding, go in `Start`. The main app used to
+  sit eight folders deep under the onboarding steps that first led to it.
+
 ## 3.2
 
 - **Lists are followed further.** A list's rows now open up to ten pages sharing one

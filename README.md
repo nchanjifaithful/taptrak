@@ -16,24 +16,35 @@ Everything is in the phone's gallery and file manager:
 Pictures/TapTrak/<App name>/<Folder>/<Subfolder>/001_<Screen title>.jpg
 ```
 
-Folders follow the path taken through the app: `Home` for the first screen, one
-top-level folder per bottom tab, and a subfolder for each screen opened from there.
+Folders follow the path taken through the app: `Home` for the app's main screen (the first
+one with a bottom tab bar), one folder per tab inside it, and a subfolder for each screen
+opened from there. When the app opens on something else first, such as onboarding or a
+splash, those screens go in `Start`.
 
 Text files use the same folder names and go in the app's own storage, at
 `Android/data/com.taptrak/files/TapTrak/<App name>/`. Uninstalling TapTrak deletes them.
+
+The same place holds **`App map.txt`**, the app's structure as a tree: every screen found,
+indented under the screen it was first opened from, with the element tapped to open it and
+its screenshot's path. Under each screen it also lists what changes that screen in place and
+which elements lead to screens listed elsewhere. It's rewritten as the run goes, so a stopped
+run still has one.
+
+A new run in the same folders continues the numbering, so earlier runs' files are kept.
 
 ## How it scans an app
 
 | Behaviour | How it works |
 |---|---|
-| **Order** | It builds a map of screens. On each screen it tries untried elements in priority order and scrolls up to twice. Then it heads for the nearest unfinished screen, first by pressing Back, then by reopening the app and replaying the taps that reached it. |
+| **Order** | It builds a map of screens. On each screen it tries untried elements in priority order and scrolls up to twice. Then it heads for the nearest unfinished screen along taps it already knows, from wherever it is. When no known taps lead there it presses Back, and then reopens the app and routes from wherever the app opens. |
 | **Screenshots** | One per distinct screen: its layout and title. Each is taken once the screen has stopped moving, confirmed by two still frames. |
-| **Skipped** | Further list rows once ten pages from that list share a layout, or once a row leads to a known screen. Also skipped: elements that lead to fully explored screens, and blank or protected windows. |
+| **Skipped** | Further list rows once ten pages from that list share a layout, or once a row opens the same page another row of that list opened. Also skipped: elements that lead to fully explored screens, and blank or protected windows. |
 | **Screen text** | Each screenshot gets a matching `.txt` of the text on that screen. |
 | **Speed** | It waits for each screen to settle before capturing or tapping, and saves in the background. |
-| **Screens with little to tap** | Games and web content are also tapped on a grid of points. |
+| **Screens with little to tap** | Games, web and video content, and screens that show almost no text, are also tapped on a grid of points. |
+| **Flutter and Compose apps** | Screens are told apart by their title and the controls they offer, since these apps expose no view ids. A row of tappable items along the bottom counts as tabs. |
 | **Whole app** | The run ends when no reachable screen is unfinished, the screenshot limit is reached, or the app has been reopened 80 times. |
-| **Never tapped** | Anything that logs out or deletes, or a button labelled exactly Pay, Buy, Send, Confirm, Place order, Subscribe, Checkout, Call, Block or Reset. |
+| **Never tapped** | Anything that logs out or deletes, a button labelled exactly Pay, Buy, Send, Confirm, Place order, Subscribe, Checkout, Call, Block or Reset, and language choices such as English or Français, which would switch the app's language and capture it all again. |
 
 Because it presses switches and tries every element, run it on a test account: it can
 change the app's settings and data.
@@ -49,7 +60,8 @@ Every release lists what changed, from the newest section of
   the screen is captured once, while empty, and the crawl pauses. Sign in and it
   continues by itself, or tap ⏭ to skip that screen.
 - **Permission requests from the app:** the crawl waits for your answer, then shows
-  whether it was granted. ⏭ dismisses the request.
+  whether it was granted. Since Android 14 the request's contents are hidden from TapTrak,
+  so it recognises the request as a window it can't read sitting in front of the app. ⏭ dismisses the request.
 - **Passwords** are never filled in. Text files record whatever a screen shows, which
   can include what's displayed in a sign-in field.
 
