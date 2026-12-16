@@ -255,6 +255,67 @@ final class RunReport {
         }
     }
 
+    /**
+     * The run as a Markdown index for the ZIP: the tree of screens, then each screen with its
+     * screenshot, the way to it and what its tap targets do. Links point into screenshots/.
+     */
+    String toMarkdown() {
+        StringBuilder m = new StringBuilder();
+        int saved = 0;
+        for (Entry e : entries) if (e.shot != null) saved++;
+        m.append("# ").append(md(appLabel)).append(": app map\n\n");
+        m.append("`").append(appPackage).append("` · captured ")
+                .append(new java.text.SimpleDateFormat("d MMM yyyy, HH:mm", Locale.US).format(new Date(startedAt)))
+                .append(" · ").append(md(endReason)).append("\n\n");
+        m.append(entries.size()).append(" screens, ").append(saved).append(" screenshots. ")
+                .append("`report.html` is the same map to browse; `map.json` is it for tools.\n\n");
+        m.append("## Tree\n\n");
+        for (Entry e : entries) {
+            m.append(repeatMd("  ", e.depth)).append("- ");
+            if (e.depth > 0 && e.via != null) m.append("*").append(md(e.via)).append("* → ");
+            m.append("[").append(md(e.title)).append("](#s").append(e.id).append(")");
+            if (e.shot == null) m.append(" (no screenshot)");
+            m.append("\n");
+        }
+        m.append("\n## Screens\n");
+        for (Entry e : entries) {
+            m.append("\n<a id=\"s").append(e.id).append("\"></a>\n\n### ").append(md(e.title)).append("\n\n");
+            m.append("Way there: ").append(md(route(e))).append("  \n");
+            m.append("Folder: `").append(e.folder).append("/`");
+            if (e.outcome.label != null) m.append("  \nNote: **").append(e.outcome.label).append("**. ").append(md(explain(e)));
+            m.append("\n\n");
+            if (e.shot != null) {
+                String dir = "screenshots/" + e.folder + "/";
+                m.append("![").append(md(e.title)).append("](<").append(dir).append(e.shot).append(">)\n\n");
+                if (e.fullShot != null) m.append("Full page: [").append(md(e.fullShot)).append("](<").append(dir).append(e.fullShot).append(">)  \n");
+                if (e.clip != null) m.append("Clip: [").append(md(e.clip)).append("](<").append(dir).append(e.clip).append(">)  \n");
+            }
+            if (!e.elements.isEmpty()) {
+                m.append("\n| # | Tap target | Kind | Does |\n|---|---|---|---|\n");
+                int n = 1;
+                for (Element el : e.elements) {
+                    String does = el.target >= 0 ? "opens [" + md(el.targetTitle) + "](#s" + el.target + ")"
+                            : el.inPlace ? "changes this screen" : el.tried ? "nothing new" : "not tried";
+                    m.append("| ").append(n++).append(" | ").append(cell(el.label == null || el.label.isEmpty()
+                            ? "(unlabelled)" : el.label)).append(" | ").append(el.kind).append(" | ").append(does).append(" |\n");
+                }
+            }
+        }
+        return m.toString();
+    }
+
+    private static String md(String s) {
+        return s == null ? "" : s.replaceAll("([\\\\`*_\\[\\]<>#|])", "\\\\$1").replace('\n', ' ');
+    }
+
+    private static String cell(String s) { return md(s); }
+
+    private static String repeatMd(String s, int n) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < n; i++) b.append(s);
+        return b.toString();
+    }
+
     private static String iso(long millis) {
         java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US);
         return f.format(new Date(millis));

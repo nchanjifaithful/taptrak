@@ -78,8 +78,12 @@ After a run, **Share as PDF** and **Share as ZIP** on TapTrak's main screen writ
 
 - **PDF:** a cover page with the totals and a contents list of every screen, then one page per
   screen with its screenshot, the numbered tap targets drawn on it, and the key.
-- **ZIP:** the report, `map.json`, `App map.txt`, and the run's screenshots, full-length
-  images, clips and text files, in their folders.
+- **ZIP:** `INDEX.md`, the report, `map.json`, `App map.txt`, and the run's screenshots,
+  full-length images, clips and text files, in their folders. `INDEX.md` is the app's map in
+  Markdown: the tree of screens, then each screen with its screenshot shown inline, the way
+  there, and what each tap target does, linked to the screen it opens. Android keeps text
+  files out of the Pictures folder, so the index lives in the ZIP rather than beside the
+  screenshots.
 
 ## Screens that load from the internet
 

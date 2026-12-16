@@ -74,6 +74,7 @@ final class RunExport {
         Target t = open(name, "application/zip");
         try (ZipOutputStream zip = new ZipOutputStream(t.out)) {
             put(zip, "report.html", streamOf(Crawler.lastReportUri));
+            putBytes(zip, "INDEX.md", report.toMarkdown().getBytes(StandardCharsets.UTF_8));
             putBytes(zip, "map.json", report.toJson().getBytes(StandardCharsets.UTF_8));
             File files = new File(context.getExternalFilesDir(ScreenshotStore.ROOT), appFolder);
             File map = new File(files, ScreenshotStore.MAP_NAME);
