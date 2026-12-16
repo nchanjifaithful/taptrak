@@ -36,6 +36,9 @@ final class RunReport {
                 "Taken while the device had no internet connection, so anything the screen loads"
                         + " from the network may be missing."),
         LOAD_ERROR("Load error", "warn", "The screen said it couldn't load its content."),
+        MOVING("Still moving", "warn",
+                "The screen kept changing for several seconds (an animation, video or transition),"
+                        + " so the screenshot may have caught it mid-change."),
         STILL_LOADING("Still loading", "warn",
                 "Still showing a loading indicator after 15 seconds, so it was captured as it was."),
         NO_TEXT("No text", "warn",

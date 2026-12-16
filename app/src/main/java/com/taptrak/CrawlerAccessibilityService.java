@@ -92,7 +92,14 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private static final long PIXEL_QUIET = 120;
     private static final long PIXEL_MAX_WAIT = 1200;
     private static final long CONFIRM_DELAY = 160;    // gap between the two confirmation frames
-    private static final int CONFIRM_ATTEMPTS = 3;
+    private static final int CONFIRM_ATTEMPTS = 6;     // each after the screen goes quiet again
+    /** Waited after hiding the panel, so the frame captured no longer shows it. */
+    private static final long HIDE_FRAME_GAP = 60;
+    // Stillness: frames compared every STILL_STEP pixels; a sample changed if its brightness moved
+    // by more than STILL_LUMA, and frames are still if no more than STILL_SHARE of samples did.
+    private static final int STILL_STEP = 6;
+    private static final int STILL_LUMA = 8;
+    private static final float STILL_SHARE = 0.002f;
     private static final int MAX_CAPTURE_FAILS = 3;   // blank/secure screens: stop retrying
 
     // Exploration bounds.
@@ -1032,35 +1039,68 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             return false;
         }
 
+        // A transition that fades, blurs or zooms changes brightness and sharpness more than
+        // layout, so stillness is judged on the pixels themselves, not on the layout hash.
         for (int attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt++) {
+            if (attempt > 0) capture.awaitQuietScreen(PIXEL_QUIET, PIXEL_MAX_WAIT);
             long hiddenAt = overlay.hideForCapture();
-            Bitmap first = capture.captureFrameAfter(hiddenAt);
+            // The first frame after hiding can still be on its way with the panel in it.
+            Bitmap first = capture.captureFrameAfter(hiddenAt + HIDE_FRAME_GAP);
             if (first == null) { overlay.showAfterCapture(); return failCapture(node, false); }
-            long[] h1 = imageHash(first);
             SystemClock.sleep(CONFIRM_DELAY);
-            Bitmap second = capture.captureFrameAfter(hiddenAt + CONFIRM_DELAY);
+            Bitmap second = capture.captureFrameAfter(hiddenAt + HIDE_FRAME_GAP + CONFIRM_DELAY);
             overlay.showAfterCapture();
-            long[] h2 = second == null ? null : imageHash(second);
-            if (second != null) second.recycle();
-
+            long[] h1 = imageHash(first);
+            boolean still = true;
+            if (second != null) {
+                long[] h2 = imageHash(second);
+                still = isStill(first, second)
+                        && (h1 == null || h2 == null || differingBits(h1, h2) <= SAME_IMAGE_BITS);
+                second.recycle();
+            }
             if (h1 == null) { first.recycle(); return failCapture(node, true); }   // blank / FLAG_SECURE
-            if (h2 != null && differingBits(h1, h2) > SAME_IMAGE_BITS) {
-                first.recycle();                                             // still animating: retry
+            if (!still) {
+                first.recycle();                                             // still changing: retry
                 continue;
             }
-            return saveShot(node, a, first, h1);
+            return saveShot(node, a, first, h1, false);
         }
-        // Never went still (animation). Save a best-effort frame so the screen isn't lost.
+        // Never went still (an animation or video). Save a best-effort frame so the screen
+        // isn't lost, and say so in the report.
         long hiddenAt = overlay.hideForCapture();
-        Bitmap frame = capture.captureFrameAfter(hiddenAt);
+        Bitmap frame = capture.captureFrameAfter(hiddenAt + HIDE_FRAME_GAP);
         overlay.showAfterCapture();
         if (frame == null) return failCapture(node, false);
         long[] h = imageHash(frame);
         if (h == null) { frame.recycle(); return failCapture(node, true); }
-        return saveShot(node, a, frame, h);
+        return saveShot(node, a, frame, h, true);
     }
 
-    private boolean saveShot(Node node, ScreenAnalyzer.Result a, Bitmap bitmap, long[] image) {
+    /**
+     * True when two frames are the same to the eye: almost no sampled pixel changed in
+     * brightness. A blinking text cursor is small enough to pass; a fade, blur or slide isn't.
+     */
+    static boolean isStill(Bitmap a, Bitmap b) {
+        int w = Math.min(a.getWidth(), b.getWidth()), h = Math.min(a.getHeight(), b.getHeight());
+        int top = (int) (h * STATUS_BAR_FRACTION);               // the clock and icons tick
+        int[] ra = new int[w], rb = new int[w];
+        int samples = 0, changed = 0;
+        for (int y = top; y < h; y += STILL_STEP) {
+            a.getPixels(ra, 0, w, 0, y, w, 1);
+            b.getPixels(rb, 0, w, 0, y, w, 1);
+            for (int x = 0; x < w; x += STILL_STEP) {
+                samples++;
+                if (Math.abs(luma(ra[x]) - luma(rb[x])) > STILL_LUMA) changed++;
+            }
+        }
+        return changed <= samples * STILL_SHARE;
+    }
+
+    private static int luma(int c) {
+        return (((c >> 16) & 0xFF) * 30 + ((c >> 8) & 0xFF) * 59 + (c & 0xFF) * 11) / 100;
+    }
+
+    private boolean saveShot(Node node, ScreenAnalyzer.Result a, Bitmap bitmap, long[] image, boolean moving) {
         if (lastCapturedImage != null && differingBits(image, lastCapturedImage) <= SAME_IMAGE_BITS) {
             Crawler.duplicatesSkipped++;
             Node same = lastShotKey != null ? nodes.get(lastShotKey) : null;
@@ -1074,6 +1114,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         lastShotKey = node.key;
         node.captureFails = 0;
         judge(node, a);
+        if (moving && node.outcome == RunReport.Outcome.SAVED) node.outcome = RunReport.Outcome.MOVING;
         recordElements(node, a, bitmap);
         node.thumb = store.saveThumb(bitmap, node.order);
         node.shot = store.save(bitmap, node.folder, firstNonEmpty(a.title, node.title, FOLDER_DEFAULT),
