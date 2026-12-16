@@ -283,7 +283,13 @@ public class MainActivity extends Activity implements Crawler.Listener {
             ((TextView) findViewById(R.id.resultShots)).setText(String.valueOf(Crawler.shotCount));
             ((TextView) findViewById(R.id.resultFolders)).setText(String.valueOf(Crawler.folderCount));
             ((TextView) findViewById(R.id.resultDuplicates)).setText(String.valueOf(Crawler.duplicatesSkipped));
-            boolean unfinished = pkg != null && CrawlerAccessibilityService.savedRunScreens(this, pkg) > 0;
+            // The run's own app, which may not be the one chosen now.
+            String runPkg = Crawler.targetPackage;
+            boolean unfinished = runPkg != null && !runPkg.isEmpty()
+                    && CrawlerAccessibilityService.savedRunScreens(this, runPkg) > 0;
+            ((TextView) findViewById(R.id.resultTitle)).setText(runPkg == null || runPkg.equals(pkg)
+                    ? getString(R.string.section_result)
+                    : getString(R.string.section_result_app, Crawler.targetLabel));
             TextView badge = findViewById(R.id.resultBadge);
             badge.setText(unfinished ? R.string.result_badge_unfinished : R.string.result_badge_done);
             badge.setTextColor(getColor(unfinished ? R.color.warning : R.color.success));
