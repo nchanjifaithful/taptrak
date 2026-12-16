@@ -60,6 +60,7 @@
     <string name="viewer_no_shot">“%1$s” has no screenshot</string>
     <string name="status_from_here">Open the screen to start from, then tap ▶.</string>
     <string name="summary_from_here_done">Explored everything reachable from the starting screen.</string>
+    <string name="summary_from_here_left">Lost the way back below the starting screen, with screens still to explore. Continue picks up from there.</string>
     <string name="section_options">Options</string>
     <string name="export_pdf">Share as PDF</string>
     <string name="export_zip">Share as ZIP</string>

@@ -559,8 +559,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         ScreenAnalyzer.Result a = analyze(root);
         Node known = lookup(a.pageKey);
         if (Crawler.fromHere && this.root != null && known == null && lastAction == null && scrolledFrom == null) {
-            // Back led above the starting screen: everything below it has been reached.
-            finish(getString(R.string.summary_from_here_done));
+            // Back led above the starting screen.
+            finish(fromHereEnd());
             return;
         }
         boolean fresh = known == null || !known.captured;
@@ -894,6 +894,11 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         for (int i = 0; i < times.size(); i++) pendingClipTimes[i] = times.get(i);
     }
 
+    /** Why a run from a screen ended: all of it explored, or the way back to the rest lost. */
+    private String fromHereEnd() {
+        return getString(frontier() == null ? R.string.summary_from_here_done : R.string.summary_from_here_left);
+    }
+
     private String doneMessage() {
         return getString(Crawler.fromHere ? R.string.summary_from_here_done : R.string.summary_complete);
     }
@@ -1125,7 +1130,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private void relaunch() {
         if (Crawler.fromHere) {
             // Reopening the app would leave the part being explored.
-            finish(getString(R.string.summary_from_here_done));
+            finish(fromHereEnd());
             return;
         }
         if (++relaunches > (Crawler.noLimit ? MAX_RELAUNCHES_NO_LIMIT : MAX_RELAUNCHES) || !launchTarget()) {
