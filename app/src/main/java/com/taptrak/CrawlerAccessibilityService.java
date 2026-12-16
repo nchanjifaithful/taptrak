@@ -916,7 +916,12 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         return getString(frontier() == null ? R.string.summary_from_here_done : R.string.summary_from_here_left);
     }
 
+    /**
+     * Why the run ended when nothing more can be done now: all of it explored, or the app kept
+     * leaving or could not be brought back, with screens still to explore.
+     */
     private String doneMessage() {
+        if (frontier() != null) return getString(R.string.summary_stuck);
         return getString(Crawler.fromHere ? R.string.summary_from_here_done : R.string.summary_complete);
     }
 

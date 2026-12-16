@@ -91,6 +91,7 @@
     <string name="no_browser">No browser to open the report. It\'s in %1$s.</string>
     <string name="summary_format">%1$s\n%2$d screenshots in %3$d folders · %4$d duplicates skipped · %5$d permissions granted</string>
     <string name="summary_complete">Exploration complete.</string>
+    <string name="summary_stuck">Stopped with screens still to explore: the app kept closing or couldn\'t be brought back to them. Continue tries again.</string>
     <string name="summary_stopped">Stopped.</string>
     <string name="summary_limit">Reached the screenshot limit.</string>
     <string name="summary_steps">Reached the step limit.</string>
