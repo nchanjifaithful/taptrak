@@ -126,6 +126,11 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private static final int MAX_TAPS_PER_NODE = 400;
     /** Distinct same-layout pages a list's rows may open before the rest count as the same page. */
     private static final int MAX_SAME_TEMPLATE_PAGES = 10;
+    /**
+     * Of a set of look-alike elements (categories, rows, days), how many may open the same kind
+     * of page before the rest are taken as more of the same.
+     */
+    private static final int SAMPLE_REPEATS = 3;
     private static final int MAX_BACKS_SEARCH = 4;    // Back tries before relaunching
     /** Route taps in a row without new work before the target counts as unreachable. */
     private static final int MAX_ROUTE_TAPS = 40;
@@ -171,6 +176,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         boolean listDone;                     // a list row here already led to a known screen
         final Map<String, Integer> listTemplateCounts = new HashMap<>(); // layout -> pages opened from rows
         final Map<String, String> listTemplateNodes = new HashMap<>();   // layout -> first such page
+        /** Each element's look-alike set, if it's in one. */
+        final Map<String, String> actionGroups = new HashMap<>();
         int taps;
         /** Scrolled to the bottom at least once, so every element on it has been seen. */
         boolean scrolledToEnd;
@@ -205,6 +212,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         String signature;
         String label;
         boolean listItem;
+        String group;
     }
 
     private HandlerThread engineThread;
@@ -214,6 +222,12 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private final Runnable stepRunnable = this::doStep;
 
     private final Map<String, Node> nodes = new HashMap<>();
+    /**
+     * Look-alike sets: taps per set and outcome, and sets sampled enough. Shared by every screen
+     * of one template, so a calendar or list redrawn as a new screen keeps what was learnt.
+     */
+    private final Map<String, Integer> groupRepeats = new HashMap<>();
+    private final Set<String> groupsDone = new HashSet<>();
 
     private String launcherPkg = "";
     private String currentActivity = "";
@@ -377,6 +391,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         Crawler.lastReportPath = null;
         nodes.clear();
         skippedAuth.clear();
+        groupRepeats.clear();
+        groupsDone.clear();
         currentActivity = "";
         root = null;
         home = null;
@@ -700,6 +716,17 @@ public class CrawlerAccessibilityService extends AccessibilityService {
                     && source.listTemplateNodes.containsValue(node.key)) {
                 source.listDone = true;
             }
+            // A few of a set opening the same kind of page: the rest of the set would too, so
+            // they're skipped. Pages are compared by template, so two licence pages or two days of
+            // a calendar count as the same kind of page however much text or which day they show.
+            // Items that act in place, like the rows of a settings menu, each do something of their
+            // own, so they are all tried.
+            if (lastAction.group != null && !Crawler.everyItem && node != source) {
+                String outcome = lastAction.group + "|" + a.templateKey;
+                if (groupRepeats.merge(outcome, 1, Integer::sum) >= SAMPLE_REPEATS) {
+                    groupsDone.add(lastAction.group);
+                }
+            }
         }
         lastAction = null;
         // Don't re-toggle the tab we're already on.
@@ -743,6 +770,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         for (ScreenAnalyzer.Candidate c : a.candidates) {
             node.actions.add(c.signature);
             if (c.listItem) node.listActions.add(c.signature);
+            if (c.group != null) node.actionGroups.put(c.signature, c.group);
         }
         if (!node.key.equals(visitKey)) {
             visitKey = node.key;
@@ -792,6 +820,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         for (ScreenAnalyzer.Candidate c : a.candidates) {        // already priority-sorted
             if (node.tried.contains(c.signature)) continue;
             if (c.listItem && node.listDone) continue;            // one row stands in for the list
+            if (c.group != null && groupsDone.contains(c.group)) continue;   // a few stand in for the set
             String target = node.edges.get(c.signature);
             if (target != null) {
                 Node tn = nodes.get(target);
@@ -810,6 +839,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         lastAction.signature = c.signature;
         lastAction.label = c.label;
         lastAction.listItem = c.listItem;
+        lastAction.group = c.group;
         scrolledFrom = null;
         if (Crawler.recordClips && !c.editable) recordTap(c);
         else tapCandidate(c);
@@ -934,6 +964,12 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         return true;
     }
 
+    /** True for an element of a look-alike set that enough of its set already stand in for. */
+    private boolean sampledEnough(Node n, String sig) {
+        String group = n.actionGroups.get(sig);
+        return group != null && groupsDone.contains(group);
+    }
+
     /** Elements seen further down this screen on an earlier visit that haven't been tapped. */
     private boolean untriedOffscreen(Node node, ScreenAnalyzer.Result a) {
         Set<String> visible = new HashSet<>();
@@ -941,6 +977,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         for (String sig : node.actions) {
             if (node.tried.contains(sig) || visible.contains(sig)) continue;
             if (node.listDone && node.listActions.contains(sig)) continue;
+            if (sampledEnough(node, sig)) continue;
             return true;
         }
         return false;
@@ -1057,6 +1094,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         for (String sig : n.actions) {
             if (n.tried.contains(sig)) continue;
             if (n.listDone && n.listActions.contains(sig)) continue;   // a row stands in for the list
+            if (sampledEnough(n, sig)) continue;
             return true;
         }
         return false;
@@ -1575,6 +1613,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             o.put("fromHere", Crawler.fromHere);
             o.put("aliases", new JSONObject(aliases));
             o.put("skippedAuth", new JSONArray(skippedAuth));
+            o.put("groupRepeats", new JSONObject(groupRepeats));
+            o.put("groupsDone", new JSONArray(groupsDone));
             JSONArray list = new JSONArray();
             for (Node n : nodes.values()) list.put(nodeJson(n));
             o.put("nodes", list);
@@ -1612,6 +1652,15 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             }
             JSONArray sk = o.getJSONArray("skippedAuth");
             for (int i = 0; i < sk.length(); i++) skippedAuth.add(sk.getString(i));
+            // Saved before look-alike sets existed: start them empty.
+            JSONObject repeats = o.optJSONObject("groupRepeats");
+            for (java.util.Iterator<String> it = repeats == null ? null : repeats.keys();
+                 it != null && it.hasNext(); ) {
+                String k = it.next();
+                groupRepeats.put(k, repeats.getInt(k));
+            }
+            JSONArray done = o.optJSONArray("groupsDone");
+            for (int i = 0; done != null && i < done.length(); i++) groupsDone.add(done.getString(i));
             // Screens that ran out of tries last time get another chance.
             for (Node n : nodes.values()) n.frontierTries = 0;
             return !nodes.isEmpty();
@@ -1619,6 +1668,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             nodes.clear();
             aliases.clear();
             skippedAuth.clear();
+            groupRepeats.clear();
+            groupsDone.clear();
             root = null;
             home = null;
             runStartedAt = System.currentTimeMillis();
@@ -1649,6 +1700,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         o.put("edgeLabels", new JSONObject(n.edgeLabels));
         o.put("templateCounts", new JSONObject(n.listTemplateCounts));
         o.put("templateNodes", new JSONObject(n.listTemplateNodes));
+        o.put("actionGroups", new JSONObject(n.actionGroups));
         JSONArray shown = new JSONArray();
         for (Shown s : n.shown) {
             shown.put(new JSONObject().put("sig", s.signature).put("label", s.label == null ? "" : s.label)
@@ -1689,6 +1741,9 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         putAll(n.edges, o.getJSONObject("edges"));
         putAll(n.edgeLabels, o.getJSONObject("edgeLabels"));
         putAll(n.listTemplateNodes, o.getJSONObject("templateNodes"));
+        // Saved before look-alike sets existed: start them empty.
+        JSONObject groups = o.optJSONObject("actionGroups");
+        if (groups != null) putAll(n.actionGroups, groups);
         JSONObject tc = o.getJSONObject("templateCounts");
         for (java.util.Iterator<String> it = tc.keys(); it.hasNext(); ) {
             String k = it.next();

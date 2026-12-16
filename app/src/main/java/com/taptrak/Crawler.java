@@ -27,6 +27,8 @@ public final class Crawler {
     public static volatile int maxShots = 10000;
     /** Explore the whole app: no screenshot limit, and more reopening to reach far corners. */
     public static volatile boolean noLimit = false;
+    /** Open every element of a look-alike set, instead of a few standing in for the rest. */
+    public static volatile boolean everyItem = false;
     /** Also save each scrolling page whole, as one tall image. */
     public static volatile boolean fullPage = true;
     /** Also record a short clip of each tap that opens a new screen. */

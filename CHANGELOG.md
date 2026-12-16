@@ -30,6 +30,9 @@ commits in that build. Add a section here when a change is worth describing.
 - **Transition clips.** Optionally, each tap that opens a new screen is saved as a short video.
 - **Share a run as PDF or ZIP.** The PDF has a page per screen with its tap targets marked;
   the ZIP holds everything the run produced.
+- **Repeated items are sampled, not all opened.** In a set of four or more items that look
+  alike, such as categories, list rows or calendar days, three are opened; if they all lead to
+  the same kind of screen, the rest are skipped. **Open every repeated item** turns this off.
 
 ## 3.4
 

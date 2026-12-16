@@ -7,8 +7,10 @@ import android.view.accessibility.AccessibilityNodeInfo;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -25,6 +27,12 @@ import java.util.regex.Pattern;
 final class ScreenAnalyzer {
 
     private static final int MAX_DEPTH = 40;
+    /** Elements alike enough, and this many on screen, form a set a few can stand in for. */
+    private static final int MIN_ALIKE = 4;
+    /** Items that lead out of a set rather than being one more of it: "Custom…", "See all". */
+    private static final Pattern SET_EXIT = Pattern.compile(
+            ".*(…|\\.\\.\\.)|(custom|more|see all|view all|show all|all|other|others|add|new|"
+                    + "create|edit|manage|filter|filters|sort|search)\\b.*");
     private static final int MAX_NODES = 2500;
     private static final int MAX_TEXT_TOKEN = 30;
     /** Longest element label kept for folder names. */
@@ -106,12 +114,29 @@ final class ScreenAnalyzer {
         boolean bottomBar;
         boolean selected;
         boolean listItem;
+        /** Set when several elements on screen look alike (category tiles, rows, days): its set. */
+        String group;
+        /** What a set of look-alike elements shares: kind and size, kind and width, kind and height. */
+        String shape, shapeWide, shapeTall;
+        int height;
+        boolean narrow;
     }
 
     static final class Result {
         String hash;
         /** Layout identity: structure and tabs only, no text or values. */
         String structuralKey;
+        /**
+         * The page's template: its layout with runs of the same element folded to one and
+         * nothing selected, so pages that differ only in how much they list compare equal.
+         */
+        String templateKey;
+        /**
+         * The page's layout and title with nothing selected: a calendar with another day picked is
+         * the same. The title tells apart list pages of apps that expose no view ids, whose layouts
+         * alone can match.
+         */
+        String layoutKey;
         /** Screen identity for the graph: the layout plus the page's title. */
         String pageKey;
         String activity;
@@ -172,6 +197,16 @@ final class ScreenAnalyzer {
         result.structuralKey = Integer.toHexString((result.activity + "|S|"
                 + TextUtils.join("|", result.structure) + "|T|"
                 + TextUtils.join("|", result.selected)).hashCode());
+        StringBuilder template = new StringBuilder(result.activity);
+        String previous = null;
+        for (String s : result.structure) {
+            if (!s.equals(previous)) template.append('|').append(s);
+            previous = s;
+        }
+        result.templateKey = Integer.toHexString(template.toString().hashCode());
+        result.layoutKey = Integer.toHexString((result.activity + "|S|"
+                + TextUtils.join("|", result.structure) + "|T|"
+                + DIGITS.matcher(result.title).replaceAll("#")).hashCode());
         // Pages that share a template but have different titles, like two settings pages, differ.
         // So do pages offering different controls: apps built with Flutter or Compose expose no
         // view ids, so their class skeletons alone can't tell two screens apart.
@@ -183,10 +218,45 @@ final class ScreenAnalyzer {
         // A spinner, or a line saying content is loading. Determinate progress bars (a budget's
         // share spent, say) stay put and don't count.
         result.loading = hasProgress || hasLoadingText;
+        groupAlike();
         Collections.sort(result.candidates, (a, b) -> a.priority != b.priority
                 ? b.priority - a.priority
                 : a.top - b.top);
         return result;
+    }
+
+    /**
+     * Marks elements that come in a set of at least {@link #MIN_ALIKE}, so a few can stand in for
+     * all. A set shares its kind and size, like list rows or calendar days; a row cut off at the
+     * edge of the screen joins the taller rows of its width. Narrow items, like chips, need only
+     * share their height, since their width follows their text. Full-width rows of different
+     * heights, like a settings menu, are not a set.
+     */
+    private void groupAlike() {
+        Map<String, Integer> counts = new HashMap<>();
+        Map<String, Candidate> tallestOfWidth = new HashMap<>();
+        Map<String, Integer> setTop = new HashMap<>();
+        for (Candidate c : result.candidates) {
+            if (c.shape == null) continue;
+            counts.merge(c.shape, 1, Integer::sum);
+            if (c.narrow) counts.merge(c.shapeTall, 1, Integer::sum);
+        }
+        for (Candidate c : result.candidates) {
+            if (c.shape == null || counts.get(c.shape) < MIN_ALIKE) continue;
+            Candidate t = tallestOfWidth.get(c.shapeWide);
+            if (t == null || c.height > t.height) tallestOfWidth.put(c.shapeWide, c);
+            setTop.merge(c.shapeWide, c.bounds.top, Math::min);
+        }
+        for (Candidate c : result.candidates) {
+            if (c.shape == null) continue;
+            String shape = null;
+            Candidate set = tallestOfWidth.get(c.shapeWide);
+            if (counts.get(c.shape) >= MIN_ALIKE) shape = c.shape;
+            else if (set != null && c.height < set.height && (c.bounds.bottom >= screenHeight - 8
+                    || c.bounds.bottom <= setTop.get(c.shapeWide) + 8)) shape = set.shape;   // cut off
+            else if (c.narrow && counts.get(c.shapeTall) >= MIN_ALIKE) shape = c.shapeTall;
+            if (shape != null) c.group = Integer.toHexString((result.layoutKey + "|" + shape).hashCode());
+        }
     }
 
     private void walk(AccessibilityNodeInfo node, int depth, boolean inList, boolean inNav) {
@@ -379,6 +449,14 @@ final class ScreenAnalyzer {
         }
         // Every labelled row is its own element; unlabelled ones are told apart by position.
         // Numbers are folded so a label showing a live value ("Amount 12,345") stays one element.
+        // Elements of one kind and size: a set of categories, list rows, calendar days.
+        if (!nav && !editable && !SET_EXIT.matcher(lower).matches()) {
+            c.shape = cls + "|" + id + "|" + r.width() / 16 + "x" + r.height() / 16;
+            c.shapeWide = cls + "|" + id + "|w" + r.width() / 16;
+            c.shapeTall = cls + "|" + id + "|h" + r.height() / 16;
+            c.height = r.height();
+            c.narrow = screenWidth > 0 && r.width() < screenWidth / 2;
+        }
         c.signature = cls + "|" + id + "|" + DIGITS.matcher(full).replaceAll("#")
                 + (label.isEmpty() ? "|" + r.left + "," + r.top : "");
         // Tabs come last: a tab's content is walked to the end before moving to the next tab.

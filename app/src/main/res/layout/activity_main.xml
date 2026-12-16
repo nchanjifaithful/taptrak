@@ -300,6 +300,44 @@
                 </LinearLayout>
 
                 <LinearLayout
+                    android:id="@+id/optionEveryItemRow"
+                    style="@style/ListRow">
+
+                    <ImageView
+                        style="@style/IconChip"
+                        android:backgroundTint="@color/warning_tint"
+                        android:src="@drawable/ic_grid"
+                        android:tint="@color/warning" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/space_m"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/Text.Title"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/option_every_item" />
+
+                        <TextView
+                            style="@style/Text.Caption"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/option_every_item_hint" />
+                    </LinearLayout>
+
+                    <Switch
+                        android:id="@+id/optionEveryItem"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/space_m" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:id="@+id/optionFullPageRow"
                     style="@style/ListRow">
 

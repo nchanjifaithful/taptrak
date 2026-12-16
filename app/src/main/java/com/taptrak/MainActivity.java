@@ -38,6 +38,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
     private static final String KEY_FULL_PAGE = "full_page";
     private static final String KEY_CLIPS = "clips";
     private static final String KEY_NO_LIMIT = "no_limit";
+    private static final String KEY_EVERY_ITEM = "every_item";
 
     private static final int LIMIT_DEFAULT = 10000;
 
@@ -49,7 +50,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
     private TextView resultSummary, resultPath;
     private Button startButton;
     private EditText limitInput;
-    private android.widget.CompoundButton optionNoLimit, optionFullPage, optionClips;
+    private android.widget.CompoundButton optionNoLimit, optionEveryItem, optionFullPage, optionClips;
     private TextView resumeButton, fromHereButton;
 
     @Override
@@ -80,6 +81,10 @@ public class MainActivity extends Activity implements Crawler.Listener {
             bindLimit();
         });
         findViewById(R.id.optionNoLimitRow).setOnClickListener(v -> optionNoLimit.toggle());
+        optionEveryItem = findViewById(R.id.optionEveryItem);
+        optionEveryItem.setChecked(prefs.getBoolean(KEY_EVERY_ITEM, false));
+        optionEveryItem.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean(KEY_EVERY_ITEM, on).apply());
+        findViewById(R.id.optionEveryItemRow).setOnClickListener(v -> optionEveryItem.toggle());
         optionFullPage = findViewById(R.id.optionFullPage);
         optionClips = findViewById(R.id.optionClips);
         optionFullPage.setChecked(prefs.getBoolean(KEY_FULL_PAGE, true));
@@ -164,6 +169,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
         if (saved > 0) resumeButton.setText(getString(R.string.action_resume, saved));
         fromHereButton.setVisibility(!active && ready ? View.VISIBLE : View.GONE);
         optionNoLimit.setEnabled(!active);
+        optionEveryItem.setEnabled(!active);
         optionFullPage.setEnabled(!active);
         optionClips.setEnabled(!active);
         bindLimit();
@@ -219,6 +225,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
         CrawlerAccessibilityService service = CrawlerAccessibilityService.instance;
         if (service == null || Crawler.isActive()) return;
         Crawler.fromHere = fromHere;
+        Crawler.everyItem = optionEveryItem.isChecked();
         Crawler.fullPage = optionFullPage.isChecked();
         Crawler.recordClips = optionClips.isChecked();
         Crawler.targetPackage = prefs.getString(KEY_PACKAGE, "");
