@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One app's captures: pick a run, then its screenshots in sections. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingEnd="20dp">
+
+        <ImageButton
+            android:id="@+id/galleryBack"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/action_back"
+            android:src="@drawable/ic_arrow_back" />
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingBottom="@dimen/space_xxl">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="@dimen/space_xl"
+                android:paddingEnd="@dimen/space_xl">
+
+                <ImageView
+                    android:id="@+id/galleryIcon"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_marginEnd="@dimen/space_m"
+                    android:importantForAccessibility="no" />
+
+                <TextView
+                    android:id="@+id/galleryTitle"
+                    style="@style/Text.Display"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1" />
+            </LinearLayout>
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_l"
+                android:clipToPadding="false"
+                android:paddingStart="@dimen/space_xl"
+                android:paddingEnd="@dimen/space_xl"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/galleryRuns"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="@dimen/space_xl"
+                android:paddingEnd="@dimen/space_xl">
+
+                <TextView
+                    android:id="@+id/galleryEnded"
+                    style="@style/Text.Caption"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_m" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_m"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        style="@style/Tile"
+                        android:layout_marginEnd="@dimen/space_s">
+
+                        <TextView
+                            android:id="@+id/galleryScreens"
+                            style="@style/Text.Stat"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+
+                        <TextView
+                            style="@style/Text.Caption"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/gallery_screens" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        style="@style/Tile"
+                        android:layout_marginEnd="@dimen/space_s">
+
+                        <TextView
+                            android:id="@+id/galleryShots"
+                            style="@style/Text.Stat"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+
+                        <TextView
+                            style="@style/Text.Caption"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/gallery_shots" />
+                    </LinearLayout>
+
+                    <LinearLayout style="@style/Tile">
+
+                        <TextView
+                            android:id="@+id/galleryLook"
+                            style="@style/Text.Stat"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+
+                        <TextView
+                            style="@style/Text.Caption"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/gallery_need_look_short" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_m"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/galleryReport"
+                        style="@style/Chip"
+                        android:layout_marginEnd="@dimen/space_s"
+                        android:text="@string/result_report"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/galleryPdf"
+                        style="@style/Chip"
+                        android:layout_marginEnd="@dimen/space_s"
+                        android:text="@string/export_pdf_short" />
+
+                    <TextView
+                        android:id="@+id/galleryZip"
+                        style="@style/Chip"
+                        android:text="@string/export_zip_short" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/galleryBody"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

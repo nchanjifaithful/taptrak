@@ -67,13 +67,82 @@ final class RunExport {
         this.appFolder = ScreenshotStore.safeName(report.appLabel, "App");
     }
 
+    /** The run's report.html in Download/TapTrak/, if it's still there. */
+    static Uri reportUri(Context context, RunReport report) {
+        if (report == Crawler.lastReport && Crawler.lastReportUri != null) return Crawler.lastReportUri;
+        String name = ScreenshotStore.reportBase(report) + " report.html";
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try (Cursor c = context.getContentResolver().query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    new String[]{MediaStore.Downloads._ID},
+                    MediaStore.Downloads.DISPLAY_NAME + "=?", new String[]{name}, null)) {
+                if (c != null && c.moveToFirst()) {
+                    return android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0));
+                }
+            } catch (RuntimeException ignored) {
+            }
+            return null;
+        }
+        File f = new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                ScreenshotStore.ROOT), name);
+        return f.isFile() ? Uri.fromFile(f) : null;
+    }
+
+    /** Writes the run as a PDF or ZIP in Download/TapTrak/, then offers to share it. */
+    static void share(android.app.Activity activity, RunReport report, boolean pdf) {
+        if (report == null || sharing) return;
+        sharing = true;
+        String kind = pdf ? "PDF" : "ZIP";
+        android.widget.Toast.makeText(activity, activity.getString(R.string.export_working, kind),
+                android.widget.Toast.LENGTH_SHORT).show();
+        Context app = activity.getApplicationContext();
+        new Thread(() -> {
+            Result result;
+            try {
+                RunExport export = new RunExport(app, report);
+                result = pdf ? export.pdf() : export.zip();
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
+                result = null;
+            }
+            Result done = result;
+            activity.runOnUiThread(() -> {
+                sharing = false;
+                if (done == null) {
+                    android.widget.Toast.makeText(activity, activity.getString(R.string.export_failed, kind),
+                            android.widget.Toast.LENGTH_LONG).show();
+                    return;
+                }
+                android.widget.Toast.makeText(activity, activity.getString(R.string.export_saved, done.path),
+                        android.widget.Toast.LENGTH_LONG).show();
+                android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND)
+                        .setType(done.mime)
+                        .putExtra(android.content.Intent.EXTRA_STREAM, done.uri)
+                        .putExtra(android.content.Intent.EXTRA_TITLE, done.name)
+                        .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                // The share sheet and the app chosen both need to read the file.
+                android.content.ClipData clip = android.content.ClipData.newUri(
+                        activity.getContentResolver(), done.name, done.uri);
+                send.setClipData(clip);
+                android.content.Intent chooser = android.content.Intent.createChooser(send, null)
+                        .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                chooser.setClipData(clip);
+                try {
+                    activity.startActivity(chooser);
+                } catch (android.content.ActivityNotFoundException ignored) {
+                    // Saved in Downloads all the same.
+                }
+            });
+        }, "export").start();
+    }
+
+    private static boolean sharing;
+
     // ---- ZIP ----------------------------------------------------------------
 
     Result zip() throws IOException {
         String name = ScreenshotStore.reportBase(report) + ".zip";
         Target t = open(name, "application/zip");
         try (ZipOutputStream zip = new ZipOutputStream(t.out)) {
-            put(zip, "report.html", streamOf(Crawler.lastReportUri));
+            put(zip, "report.html", streamOf(reportUri(context, report)));
             putBytes(zip, "INDEX.md", report.toMarkdown().getBytes(StandardCharsets.UTF_8));
             putBytes(zip, "map.json", report.toJson().getBytes(StandardCharsets.UTF_8));
             File files = new File(context.getExternalFilesDir(ScreenshotStore.ROOT), appFolder);

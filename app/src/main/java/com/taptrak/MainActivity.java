@@ -21,8 +21,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * Control screen: the setup checklist (folded away once everything is granted), the app to
- * capture, the last run's result and run settings, with the ways to start pinned below.
+ * The home screen, in two tabs. Capture: the setup checklist (folded away once everything is
+ * granted), the app to capture, the last run's result, run settings, and the ways to start.
+ * Library: every app captured so far, each opening its runs' screenshots.
  */
 public class MainActivity extends Activity implements Crawler.Listener {
 
@@ -41,6 +42,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
     private static final String KEY_EVERY_ITEM = "every_item";
 
     private static final int LIMIT_DEFAULT = 10000;
+    private static final String STATE_LIBRARY = "library";
 
     private SharedPreferences prefs;
     private View rowAccessibility, rowCapture, rowNotifications, rowStorage;
@@ -52,13 +54,14 @@ public class MainActivity extends Activity implements Crawler.Listener {
     private EditText limitInput;
     private android.widget.CompoundButton optionNoLimit, optionEveryItem, optionFullPage, optionClips;
     private Button resumeButton, fromHereButton;
-    private View setupSection, readyBadge;
+    private View captureTab, libraryTab, captureActions, setupSection, readyBadge;
+    private boolean showingLibrary;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-        getWindow().setNavigationBarColor(getColor(R.color.surface));   // continues the start panel
+        getWindow().setNavigationBarColor(getColor(R.color.surface));   // continues the bottom bar
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
 
         rowAccessibility = findViewById(R.id.rowAccessibility);
@@ -116,12 +119,18 @@ public class MainActivity extends Activity implements Crawler.Listener {
         });
         findViewById(R.id.resultOpen).setOnClickListener(v -> openLastShot());
         findViewById(R.id.resultReport).setOnClickListener(v -> openReport());
-        findViewById(R.id.exportPdf).setOnClickListener(v -> export(true));
-        findViewById(R.id.exportZip).setOnClickListener(v -> export(false));
+        findViewById(R.id.exportPdf).setOnClickListener(v -> RunExport.share(this, Crawler.lastReport, true));
+        findViewById(R.id.exportZip).setOnClickListener(v -> RunExport.share(this, Crawler.lastReport, false));
         startButton.setOnClickListener(v -> onPrimaryAction());
 
+        captureTab = findViewById(R.id.captureTab);
+        libraryTab = findViewById(R.id.libraryTab);
+        captureActions = findViewById(R.id.captureActions);
         setupSection = findViewById(R.id.setupSection);
         readyBadge = findViewById(R.id.readyBadge);
+        findViewById(R.id.navCapture).setOnClickListener(v -> showTab(false));
+        findViewById(R.id.navLibrary).setOnClickListener(v -> showTab(true));
+        showTab(savedInstanceState != null && savedInstanceState.getBoolean(STATE_LIBRARY));
 
         limitInput.setText(String.valueOf(prefs.getInt(KEY_LIMIT, LIMIT_DEFAULT)));
 
@@ -131,6 +140,73 @@ public class MainActivity extends Activity implements Crawler.Listener {
         bindRowText(rowCapture, R.string.setup_capture);
         bindRowText(rowNotifications, R.string.setup_notifications);
         bindRowText(rowStorage, R.string.setup_storage);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean(STATE_LIBRARY, showingLibrary);
+    }
+
+    private void showTab(boolean library) {
+        showingLibrary = library;
+        captureTab.setVisibility(library ? View.GONE : View.VISIBLE);
+        captureActions.setVisibility(library ? View.GONE : View.VISIBLE);
+        libraryTab.setVisibility(library ? View.VISIBLE : View.GONE);
+        // On Capture the start buttons and the bar are one panel, with the hairline above both.
+        findViewById(R.id.bottomNav).setBackgroundResource(library ? R.drawable.bg_nav : R.color.surface);
+        findViewById(R.id.navCapture).setSelected(!library);
+        findViewById(R.id.navLibrary).setSelected(library);
+        if (library) bindLibrary();
+    }
+
+    /** Lists the apps in the history, each with its latest screenshots. */
+    private void bindLibrary() {
+        Context app = getApplicationContext();
+        new Thread(() -> {
+            java.util.List<History.App> apps = History.apps(app);
+            runOnUiThread(() -> showLibrary(apps));
+        }, "library").start();
+    }
+
+    private void showLibrary(java.util.List<History.App> apps) {
+        android.view.ViewGroup list = findViewById(R.id.libraryList);
+        list.removeAllViews();
+        findViewById(R.id.libraryEmpty).setVisibility(apps.isEmpty() ? View.VISIBLE : View.GONE);
+        android.view.LayoutInflater inflater = getLayoutInflater();
+        int gap = getResources().getDimensionPixelSize(R.dimen.space_s);
+        for (History.App a : apps) {
+            View card = inflater.inflate(R.layout.item_library_app, list, false);
+            ((TextView) card.findViewById(R.id.libName)).setText(a.label);
+            History.Run last = a.runs.get(0);
+            String runs = getResources().getQuantityString(R.plurals.runs, a.runs.size(), a.runs.size());
+            String shots = getResources().getQuantityString(R.plurals.screenshots, a.shots(), a.shots());
+            ((TextView) card.findViewById(R.id.libMeta)).setText(getString(R.string.library_app_meta,
+                    runs, shots, android.text.format.DateUtils.getRelativeTimeSpanString(last.endedAt)));
+            ImageView icon = card.findViewById(R.id.libIcon);
+            try {
+                icon.setImageDrawable(getPackageManager().getApplicationIcon(a.pkg));
+            } catch (PackageManager.NameNotFoundException e) {
+                icon.setImageResource(R.drawable.ic_launcher);   // uninstalled since
+            }
+            android.widget.LinearLayout strip = card.findViewById(R.id.libStrip);
+            for (int i = 0; i < 4; i++) {
+                ImageView thumb = new ImageView(this);
+                android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                        0, android.view.ViewGroup.LayoutParams.MATCH_PARENT, 1);
+                if (i < 3) lp.setMarginEnd(gap);
+                thumb.setLayoutParams(lp);
+                thumb.setBackgroundResource(R.drawable.bg_thumb);
+                thumb.setClipToOutline(true);
+                thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                if (i < last.preview.size()) ShotImages.into(thumb, last.picturesPath, last.preview.get(i), 240);
+                else thumb.setVisibility(View.INVISIBLE);
+                strip.addView(thumb);
+            }
+            card.setOnClickListener(v -> startActivity(new Intent(this, GalleryActivity.class)
+                    .putExtra(GalleryActivity.EXTRA_PACKAGE, a.pkg)));
+            list.addView(card);
+        }
     }
 
     @Override
@@ -180,6 +256,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
         if (saved > 0) resumeButton.setText(getString(R.string.action_resume, saved));
         resumeButton.setEnabled(ready);
         fromHereButton.setEnabled(ready);
+        if (showingLibrary && !active) bindLibrary();
         optionNoLimit.setEnabled(!active);
         optionEveryItem.setEnabled(!active);
         optionFullPage.setEnabled(!active);
@@ -374,52 +451,6 @@ public class MainActivity extends Activity implements Crawler.Listener {
             Toast.makeText(this, getString(R.string.no_browser, Crawler.lastReportPath), Toast.LENGTH_LONG).show();
         }
     }
-
-    /** Writes the last run as a PDF or ZIP in Download/TapTrak/, then offers to share it. */
-    private void export(boolean pdf) {
-        RunReport report = Crawler.lastReport;
-        if (report == null || exporting) return;
-        exporting = true;
-        String kind = pdf ? "PDF" : "ZIP";
-        Toast.makeText(this, getString(R.string.export_working, kind), Toast.LENGTH_SHORT).show();
-        Context app = getApplicationContext();
-        new Thread(() -> {
-            RunExport.Result result;
-            try {
-                RunExport export = new RunExport(app, report);
-                result = pdf ? export.pdf() : export.zip();
-            } catch (java.io.IOException | RuntimeException | OutOfMemoryError e) {
-                result = null;
-            }
-            RunExport.Result done = result;
-            runOnUiThread(() -> {
-                exporting = false;
-                if (done == null) {
-                    Toast.makeText(this, getString(R.string.export_failed, kind), Toast.LENGTH_LONG).show();
-                    return;
-                }
-                Toast.makeText(this, getString(R.string.export_saved, done.path), Toast.LENGTH_LONG).show();
-                Intent send = new Intent(Intent.ACTION_SEND)
-                        .setType(done.mime)
-                        .putExtra(Intent.EXTRA_STREAM, done.uri)
-                        .putExtra(Intent.EXTRA_TITLE, done.name)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                // The share sheet and the app chosen both need to read the file.
-                android.content.ClipData clip = android.content.ClipData.newUri(getContentResolver(), done.name, done.uri);
-                send.setClipData(clip);
-                Intent chooser = Intent.createChooser(send, null)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                chooser.setClipData(clip);
-                try {
-                    startActivity(chooser);
-                } catch (ActivityNotFoundException ignored) {
-                    // Saved in Downloads all the same.
-                }
-            });
-        }, "export").start();
-    }
-
-    private boolean exporting;
 
     private void openLastShot() {
         Uri uri = Crawler.lastShotUri;

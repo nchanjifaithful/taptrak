@@ -35,6 +35,12 @@
     <color name="button_disabled">#FFD9DCE3</color>
 
     <!-- The floating panel shown during a run: an ink pill -->
+    <!-- The screenshot viewer, dark in both themes so screenshots read as they are. -->
+    <color name="viewer_bg">#FF111214</color>
+    <color name="viewer_hotspot">#FF3461F5</color>
+    <color name="viewer_hotspot_fill">#333461F5</color>
+    <color name="viewer_hotspot_in_place">#FFFFB938</color>
+    <color name="viewer_hotspot_untried">#99B3B8C3</color>
     <color name="overlay_background">#F51C1D21</color>
     <color name="overlay_button">#1FFFFFFF</color>
     <color name="overlay_text">#FFFFFFFF</color>

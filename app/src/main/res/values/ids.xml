@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The screenshot an ImageView is waiting for, so a recycled view isn't given an old one. -->
+    <item name="shotKey" type="id" />
+</resources>

@@ -85,6 +85,16 @@ After a run, **Share as PDF** and **Share as ZIP** on TapTrak's main screen writ
   files out of the Pictures folder, so the index lives in the ZIP rather than beside the
   screenshots.
 
+Any earlier run can be shared the same way from its page in the **Library**.
+
+## Capturing an app again
+
+A new run of an app captured before goes into the same `Pictures/TapTrak/<App name>/`
+folders. Numbering carries on after the files already there, so nothing is overwritten, but
+the folders then hold both runs. Each run's report, `map.json`, PDF and ZIP are separate, named
+with the date and time, and hold only that run's screenshots. The **Library** lists each run on
+its own.
+
 ## Screens that load from the internet
 
 - **New screens get time to load.** While a screen shows a spinner or a line such as
@@ -201,6 +211,14 @@ Two more ways to start sit just above it:
 - **Start from a screen** opens the app and waits. Go to the screen you want to start from,
   then tap ▶: TapTrak explores everything reachable from there, without reopening the app,
   and stops when Back leads above that screen.
+
+**Library**, the second tab, lists every app captured, newest first. Tap one to see its runs:
+pick a run, and its screenshots are shown in sections by where they sit in the app, with any
+that need a look first. Tap a screenshot to view it full screen; swipe for the next. **Tap
+targets** outlines everything TapTrak found to tap: blue opens another screen (tap it to go
+there), amber changes the screen in place, grey wasn't tried. The Library keeps a copy of
+each run's `map.json` in TapTrak's own storage; the screenshots stay in Pictures, so a
+screenshot deleted from the gallery is gone from the Library too.
 
 > Use this only on apps you own or have permission to test. Driving or capturing
 > someone else's app or account without authorisation may be unlawful.

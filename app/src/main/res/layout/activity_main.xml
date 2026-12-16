@@ -10,6 +10,7 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
+    <!-- Capture tab -->
     <ScrollView
         android:id="@+id/captureTab"
         android:layout_width="match_parent"
@@ -437,9 +438,75 @@
         </LinearLayout>
     </ScrollView>
 
+    <!-- Library tab -->
+    <ScrollView
+        android:id="@+id/libraryTab"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/space_xl"
+            android:paddingEnd="@dimen/space_xl"
+            android:paddingTop="32dp"
+            android:paddingBottom="@dimen/space_l">
+
+            <TextView
+                style="@style/Text.Display"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/library_title" />
+
+            <TextView
+                style="@style/Text.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_xs"
+                android:layout_marginBottom="@dimen/space_l"
+                android:text="@string/library_subtitle" />
+
+            <LinearLayout
+                android:id="@+id/libraryList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <LinearLayout
+                android:id="@+id/libraryEmpty"
+                style="@style/Card"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:padding="@dimen/space_xxl"
+                android:visibility="gone">
+
+                <ImageView
+                    style="@style/IconChip"
+                    android:src="@drawable/ic_library" />
+
+                <TextView
+                    style="@style/Text.Title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_m"
+                    android:text="@string/library_empty" />
+
+                <TextView
+                    style="@style/Text.Caption"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_xs"
+                    android:gravity="center"
+                    android:text="@string/library_empty_hint" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
     </FrameLayout>
 
-    <!-- Start actions, always in reach -->
+    <!-- Start actions, shown on the Capture tab -->
     <LinearLayout
         android:id="@+id/captureActions"
         android:layout_width="match_parent"
@@ -486,5 +553,44 @@
         <Button
             android:id="@+id/startButton"
             style="@style/Button.Primary" />
+    </LinearLayout>
+
+    <!-- Bottom navigation -->
+    <LinearLayout
+        android:id="@+id/bottomNav"
+        android:layout_width="match_parent"
+        android:layout_height="72dp"
+        android:background="@drawable/bg_nav"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/navCapture"
+            style="@style/NavItem">
+
+            <ImageView
+                android:id="@+id/navCaptureIcon"
+                style="@style/NavIcon"
+                android:src="@drawable/ic_camera" />
+
+            <TextView
+                android:id="@+id/navCaptureLabel"
+                style="@style/NavLabel"
+                android:text="@string/nav_capture" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/navLibrary"
+            style="@style/NavItem">
+
+            <ImageView
+                android:id="@+id/navLibraryIcon"
+                style="@style/NavIcon"
+                android:src="@drawable/ic_library" />
+
+            <TextView
+                android:id="@+id/navLibraryLabel"
+                style="@style/NavLabel"
+                android:text="@string/nav_library" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

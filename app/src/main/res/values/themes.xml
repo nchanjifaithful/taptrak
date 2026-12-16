@@ -17,6 +17,14 @@
         <item name="android:windowLightStatusBar">true</item>
     </style>
 
+    <!-- The screenshot viewer: dark in both themes, so screenshots read as they are. -->
+    <style name="Theme.TapTrak.Viewer" parent="Theme.TapTrak.Base">
+        <item name="android:windowBackground">@color/viewer_bg</item>
+        <item name="android:statusBarColor">@color/viewer_bg</item>
+        <item name="android:navigationBarColor">@color/viewer_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
     <!-- ===== TapTrak design system: components. See docs/DESIGN.md. ===== -->
 
     <!-- Type scale -->
@@ -150,6 +158,46 @@
         <item name="android:ellipsize">end</item>
         <item name="android:paddingStart">12dp</item>
         <item name="android:paddingEnd">12dp</item>
+    </style>
+
+    <!-- Bottom navigation: an icon in a pill indicator over its label. -->
+    <style name="NavItem">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+        <item name="android:gravity">center</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+
+    <style name="NavIcon">
+        <item name="android:layout_width">56dp</item>
+        <item name="android:layout_height">30dp</item>
+        <item name="android:background">@drawable/bg_nav_indicator</item>
+        <item name="android:duplicateParentState">true</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:tint">@color/nav_item</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+
+    <style name="NavLabel">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:duplicateParentState">true</item>
+        <item name="android:textColor">@color/nav_item</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <!-- A screenshot thumbnail, clipped to rounded corners. -->
+    <style name="Thumb">
+        <item name="android:background">@drawable/bg_thumb</item>
+        <item name="android:clipToOutline">true</item>
+        <item name="android:scaleType">centerCrop</item>
+        <item name="android:importantForAccessibility">no</item>
     </style>
 
     <!-- A tappable tinted pill, like "Create tag". -->

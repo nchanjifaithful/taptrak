@@ -65,6 +65,10 @@ use a 1dp `outline` border and no shadow; only the floating panel is raised.
 | Field | `Field` / `bg_field` | 52dp, 16dp radius, optional leading icon in `text_tertiary` |
 | Primary button | `Button.Primary` / `bg_button_primary` | 56dp blue pill, white label. Disabled is `button_disabled` |
 | Tonal button | `Button.Tonal` / `bg_button_tonal` | 48dp pill, `primary` on `primary_tint`. Secondary actions next to the primary one |
+| Bottom navigation | `NavItem`, `NavIcon`, `NavLabel` / `bg_nav` | Surface bar with a hairline on top. The selected tab's icon sits in a `primary_tint` pill |
+| Run chip | `bg_run_chip` | 36dp pill; ink with white text when selected, outlined otherwise |
+| Thumbnail | `Thumb` / `bg_thumb` | Screenshot clipped to 12dp corners on `surface_muted` |
+| Viewer | `Theme.TapTrak.Viewer`, `bg_viewer_pill` | `viewer_bg` in both themes so screenshots read true. Hotspots: blue opens a screen, amber changes in place, grey untried |
 | Chip | `Chip` / `bg_chip` | 36dp tinted pill for secondary actions ("Open report") |
 | Badge | `Badge` / `bg_pill` | Small status pill: `success` "Complete", `warning` "Unfinished" |
 | Text action | `TextAction` | A bare blue link under the main button |
@@ -72,11 +76,15 @@ use a 1dp `outline` border and no shadow; only the floating panel is raised.
 
 ## Where it's used
 
-- Main screen: two-tone title and a "Ready" badge, the setup rows (only while something is
-  missing), the app card, the last run card (badge, reason, three stat tiles, action chips),
-  the limit field and the option rows. The ways to start stay at the bottom on a surface
-  panel (`bg_nav`): the tonal Continue and Start from a screen side by side, then the
-  primary button.
+- Main screen, two tabs on a bottom bar:
+  - Capture: two-tone title and a "Ready" badge, the setup rows (only while something is
+    missing), the app card, the last run card (badge, reason, three stat tiles, action chips),
+    the limit field and the option rows. The ways to start stay at the bottom, above the bar:
+    the tonal Continue and Start from a screen side by side, then the primary button.
+  - Library: a card per app with its icon, runs and a strip of four thumbnails.
+- Gallery: run chips, stat tiles, share chips, then sections of a three-column grid of
+  thumbnails, "Needs a look" first.
+- Viewer: dark, the screenshot fitted, round arrow buttons and the Tap targets pill.
 - App picker: display title, search field with icon, each app as its own card.
 - Floating panel during a run.
 - HTML report: same palette and radii; filters and badges are already pills.
