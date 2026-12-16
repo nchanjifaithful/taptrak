@@ -119,6 +119,22 @@ public class RunReportTest {
     }
 
     @Test
+    public void keepsWhichScreenADuplicateLookedLike() throws Exception {
+        RunReport r = sample();
+        RunReport.Entry dup = entry(3, "Home again", 0, 1, "Home/Hide", null, RunReport.Outcome.DUPLICATE);
+        dup.sameAs = "Home";
+        r.entries.add(dup);
+        JSONObject o = new JSONObject(r.toJson());
+        assertEquals("Home", RunReport.fromJson(o).entries.get(3).sameAs);
+
+        // Maps saved before "sameAs" was written fall back to the duplicate's own title.
+        o.getJSONArray("screens").getJSONObject(3).remove("sameAs");
+        RunReport back = RunReport.fromJson(o);
+        assertEquals("Home again", back.entries.get(3).sameAs);
+        assertNull(back.entries.get(0).sameAs);
+    }
+
+    @Test
     public void readsMapsFromBeforeTheHistoryExisted() throws Exception {
         // 3.5 maps had no millisecond times, no permission count and no outcome on some screens.
         JSONObject o = new JSONObject(sample().toJson());

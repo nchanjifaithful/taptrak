@@ -222,6 +222,7 @@ final class RunReport {
                 if (e.outcome.label != null) s.put("outcomeLabel", e.outcome.label);
                 String why = explain(e);
                 if (!why.isEmpty()) s.put("note", why);
+                if (e.sameAs != null) s.put("sameAs", e.sameAs);
                 if (e.auth) s.put("signIn", true);
                 if (e.shotWidth > 0) {
                     s.put("width", e.shotWidth);
@@ -359,6 +360,8 @@ final class RunReport {
             } catch (IllegalArgumentException ex) {
                 e.outcome = Outcome.SAVED;
             }
+            // Maps saved before "sameAs" was written: a duplicate looked like its own title's screen.
+            if (e.outcome == Outcome.DUPLICATE) e.sameAs = s.optString("sameAs", e.title);
             e.shotWidth = s.optInt("width");
             e.shotHeight = s.optInt("height");
             JSONArray els = s.optJSONArray("elements");

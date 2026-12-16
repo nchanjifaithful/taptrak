@@ -107,10 +107,22 @@ public class ViewerActivity extends Activity implements HotspotView.Listener {
         go((at < 0 ? index : at) + direction);
     }
 
+    /**
+     * The screen to open for a target: a screen not saved because it looked identical to the one
+     * before it opens that one instead.
+     */
+    private RunReport.Entry shown(RunReport.Entry e) {
+        if (e == null || e.shot != null || e.sameAs == null) return e;
+        for (RunReport.Entry other : report.entries) {
+            if (other.shot != null && e.sameAs.equals(other.title)) return other;
+        }
+        return e;
+    }
+
     @Override
     public void onTarget(RunReport.Element el) {
         if (el.target >= 0) {
-            RunReport.Entry to = byId.get(el.target);
+            RunReport.Entry to = shown(byId.get(el.target));
             if (to != null && to.shot != null) {
                 show(to);
                 return;
