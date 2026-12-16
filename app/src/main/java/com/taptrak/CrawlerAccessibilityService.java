@@ -63,7 +63,6 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private static final String FOLDER_START = "Start";
     private static final String FOLDER_SIGN_IN = "Sign-in";
     private static final String FOLDER_DEFAULT = "Screen";
-    private static final String DUMMY_TEXT = "test";
     /** Buttons an app offers on a page that failed to load. */
     private static final java.util.regex.Pattern RETRY = java.util.regex.Pattern.compile(
             "^(retry|try again|reload|refresh|r[ée]essayer|reintentar)$");
@@ -711,8 +710,11 @@ public class CrawlerAccessibilityService extends AccessibilityService {
 
     private void tapCandidate(ScreenAnalyzer.Candidate c) {
         if (c.editable) {
+            // A value that suits the field, so the form accepts it; secrets are left empty.
+            String value = FormFiller.valueFor(c.node, c.label);
+            if (value == null) return;
             Bundle args = new Bundle();
-            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, DUMMY_TEXT);
+            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value);
             if (c.node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return;
         }
         AccessibilityNodeInfo clickable = c.node;
