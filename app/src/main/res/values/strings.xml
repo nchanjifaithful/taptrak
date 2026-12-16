@@ -29,7 +29,6 @@
 
     <string name="action_start">Start capture</string>
     <string name="action_stop">Stop capture</string>
-    <string name="action_resume">Continue · %1$d screens</string>
     <string name="action_from_here">Start from a screen</string>
     <string name="action_start_new">Start new run</string>
     <string name="ready_badge">Ready to capture</string>
@@ -113,7 +112,6 @@
     <string name="status_saved">Saved to %1$s</string>
     <string name="status_save_failed">Could not save the screenshot.</string>
 
-    <string name="overlay_counts">%1$d shots · %2$d folders</string>
     <string name="overlay_pause">Pause</string>
     <string name="overlay_resume">Resume</string>
     <string name="overlay_skip">Skip</string>

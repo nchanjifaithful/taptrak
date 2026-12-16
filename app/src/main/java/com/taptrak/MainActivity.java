@@ -253,7 +253,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
         startButton.setEnabled(active || ready);
         findViewById(R.id.moreActions).setVisibility(active ? View.GONE : View.VISIBLE);
         resumeButton.setVisibility(saved > 0 ? View.VISIBLE : View.GONE);
-        if (saved > 0) resumeButton.setText(getString(R.string.action_resume, saved));
+        if (saved > 0) resumeButton.setText(getResources().getQuantityString(R.plurals.action_resume, saved, saved));
         resumeButton.setEnabled(ready);
         fromHereButton.setEnabled(ready);
         if (showingLibrary && !active) bindLibrary();

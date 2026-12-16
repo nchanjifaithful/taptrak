@@ -89,7 +89,9 @@ final class OverlayController implements Crawler.Listener {
     public void onCrawlerChanged() {
         if (root == null) return;
         Crawler.State state = Crawler.state;
-        counts.setText(service.getString(R.string.overlay_counts, Crawler.shotCount, Crawler.folderCount));
+        android.content.res.Resources res = service.getResources();
+        counts.setText(res.getQuantityString(R.plurals.overlay_shots, Crawler.shotCount, Crawler.shotCount)
+                + " · " + res.getQuantityString(R.plurals.overlay_folders, Crawler.folderCount, Crawler.folderCount));
         status.setText(Crawler.statusText);
 
         int dotColor;

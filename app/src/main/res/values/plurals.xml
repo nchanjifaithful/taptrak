@@ -8,4 +8,16 @@
         <item quantity="one">%d screenshot</item>
         <item quantity="other">%d screenshots</item>
     </plurals>
+    <plurals name="action_resume">
+        <item quantity="one">Continue · %d screen</item>
+        <item quantity="other">Continue · %d screens</item>
+    </plurals>
+    <plurals name="overlay_shots">
+        <item quantity="one">%d shot</item>
+        <item quantity="other">%d shots</item>
+    </plurals>
+    <plurals name="overlay_folders">
+        <item quantity="one">%d folder</item>
+        <item quantity="other">%d folders</item>
+    </plurals>
 </resources>
