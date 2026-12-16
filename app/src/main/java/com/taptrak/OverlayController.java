@@ -66,11 +66,14 @@ final class OverlayController implements Crawler.Listener {
         });
     }
 
-    /** Hides the panel and returns the time from which frames are free of it. */
+    /**
+     * Hides the panel and returns the time from which frames are free of it. It turns transparent
+     * rather than invisible, so a tap on Pause or Stop during a capture still counts.
+     */
     long hideForCapture() {
         CountDownLatch hidden = new CountDownLatch(1);
         main.post(() -> {
-            if (root != null) root.setVisibility(View.INVISIBLE);
+            if (root != null) root.setAlpha(0f);
             hidden.countDown();
         });
         try {
@@ -82,7 +85,7 @@ final class OverlayController implements Crawler.Listener {
     }
 
     void showAfterCapture() {
-        main.post(() -> { if (root != null) root.setVisibility(View.VISIBLE); });
+        main.post(() -> { if (root != null) root.setAlpha(1f); });
     }
 
     @Override
