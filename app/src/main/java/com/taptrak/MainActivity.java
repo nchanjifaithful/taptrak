@@ -21,8 +21,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * Control screen: a setup checklist that ticks itself as each permission is
- * accepted, the target app, the screenshot limit, and the last run's result.
+ * Control screen: the setup checklist (folded away once everything is granted), the app to
+ * capture, the last run's result and run settings, with the ways to start pinned below.
  */
 public class MainActivity extends Activity implements Crawler.Listener {
 
@@ -51,12 +51,14 @@ public class MainActivity extends Activity implements Crawler.Listener {
     private Button startButton;
     private EditText limitInput;
     private android.widget.CompoundButton optionNoLimit, optionEveryItem, optionFullPage, optionClips;
-    private TextView resumeButton, fromHereButton;
+    private Button resumeButton, fromHereButton;
+    private View setupSection, readyBadge;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        getWindow().setNavigationBarColor(getColor(R.color.surface));   // continues the start panel
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
 
         rowAccessibility = findViewById(R.id.rowAccessibility);
@@ -118,6 +120,9 @@ public class MainActivity extends Activity implements Crawler.Listener {
         findViewById(R.id.exportZip).setOnClickListener(v -> export(false));
         startButton.setOnClickListener(v -> onPrimaryAction());
 
+        setupSection = findViewById(R.id.setupSection);
+        readyBadge = findViewById(R.id.readyBadge);
+
         limitInput.setText(String.valueOf(prefs.getInt(KEY_LIMIT, LIMIT_DEFAULT)));
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) rowNotifications.setVisibility(View.GONE);
@@ -160,14 +165,21 @@ public class MainActivity extends Activity implements Crawler.Listener {
         bindTarget(pkg);
 
         boolean active = Crawler.isActive();
-        boolean ready = accessibility && capture && storage && pkg != null;
-        startButton.setText(active ? R.string.action_stop : R.string.action_start);
+        boolean granted = accessibility && capture && storage;
+        boolean ready = granted && pkg != null;
+        // Setup is only in the way once everything is granted.
+        setupSection.setVisibility(granted ? View.GONE : View.VISIBLE);
+        readyBadge.setVisibility(ready && !active ? View.VISIBLE : View.GONE);
+        int saved = pkg == null ? 0 : CrawlerAccessibilityService.savedRunScreens(this, pkg);
+        startButton.setText(active ? R.string.action_stop
+                : saved > 0 ? R.string.action_start_new : R.string.action_start);
         startButton.setBackgroundResource(active ? R.drawable.bg_button_danger : R.drawable.bg_button_primary);
         startButton.setEnabled(active || ready);
-        int saved = pkg == null ? 0 : CrawlerAccessibilityService.savedRunScreens(this, pkg);
-        resumeButton.setVisibility(!active && ready && saved > 0 ? View.VISIBLE : View.GONE);
+        findViewById(R.id.moreActions).setVisibility(active ? View.GONE : View.VISIBLE);
+        resumeButton.setVisibility(saved > 0 ? View.VISIBLE : View.GONE);
         if (saved > 0) resumeButton.setText(getString(R.string.action_resume, saved));
-        fromHereButton.setVisibility(!active && ready ? View.VISIBLE : View.GONE);
+        resumeButton.setEnabled(ready);
+        fromHereButton.setEnabled(ready);
         optionNoLimit.setEnabled(!active);
         optionEveryItem.setEnabled(!active);
         optionFullPage.setEnabled(!active);

@@ -64,6 +64,7 @@ use a 1dp `outline` border and no shadow; only the floating panel is raised.
 | Stat tile | `Tile` / `bg_tile` | Muted rounded box: a `Text.Stat` number over a caption. Three in a row |
 | Field | `Field` / `bg_field` | 52dp, 16dp radius, optional leading icon in `text_tertiary` |
 | Primary button | `Button.Primary` / `bg_button_primary` | 56dp blue pill, white label. Disabled is `button_disabled` |
+| Tonal button | `Button.Tonal` / `bg_button_tonal` | 48dp pill, `primary` on `primary_tint`. Secondary actions next to the primary one |
 | Chip | `Chip` / `bg_chip` | 36dp tinted pill for secondary actions ("Open report") |
 | Badge | `Badge` / `bg_pill` | Small status pill: `success` "Complete", `warning` "Unfinished" |
 | Text action | `TextAction` | A bare blue link under the main button |
@@ -71,9 +72,11 @@ use a 1dp `outline` border and no shadow; only the floating panel is raised.
 
 ## Where it's used
 
-- Main screen: two-tone title, the last run card (badge, reason, three stat
-  tiles, action chips), setup rows with status chips, the app card, the limit field and the
-  option rows with violet, teal and red icon chips.
+- Main screen: two-tone title and a "Ready" badge, the setup rows (only while something is
+  missing), the app card, the last run card (badge, reason, three stat tiles, action chips),
+  the limit field and the option rows. The ways to start stay at the bottom on a surface
+  panel (`bg_nav`): the tonal Continue and Start from a screen side by side, then the
+  primary button.
 - App picker: display title, search field with icon, each app as its own card.
 - Floating panel during a run.
 - HTML report: same palette and radii; filters and badges are already pills.

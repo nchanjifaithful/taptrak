@@ -136,6 +136,22 @@
         <item name="android:fontFamily">sans-serif-medium</item>
     </style>
 
+    <!-- A secondary action beside the primary one: same pill, tinted. -->
+    <style name="Button.Tonal">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:background">@drawable/bg_button_tonal</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/primary</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+    </style>
+
     <!-- A tappable tinted pill, like "Create tag". -->
     <style name="Chip">
         <item name="android:layout_width">wrap_content</item>

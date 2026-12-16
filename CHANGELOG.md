@@ -34,6 +34,8 @@ commits in that build. Add a section here when a change is worth describing.
 - **Repeated items are sampled, not all opened.** In a set of four or more items that look
   alike, such as categories, list rows or calendar days, three are opened; if they all lead to
   the same kind of screen, the rest are skipped. **Open every repeated item** turns this off.
+- **Easier to start.** Start new run, Continue and Start from a screen now sit together at
+  the bottom of the main screen, and setup folds away once everything is granted.
 
 ## 3.4
 

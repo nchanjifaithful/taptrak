@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A secondary action: primary text on primary_tint, a full pill. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#223461F5">
+    <item>
+        <selector>
+            <item android:state_enabled="false">
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/surface_muted" />
+                    <corners android:radius="@dimen/radius_pill" />
+                </shape>
+            </item>
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/primary_tint" />
+                    <corners android:radius="@dimen/radius_pill" />
+                </shape>
+            </item>
+        </selector>
+    </item>
+</ripple>

@@ -5,10 +5,15 @@
     android:orientation="vertical"
     android:fitsSystemWindows="true">
 
-    <ScrollView
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_weight="1">
+
+    <ScrollView
+        android:id="@+id/captureTab"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
         android:scrollbars="none">
 
         <LinearLayout
@@ -17,7 +22,7 @@
             android:orientation="vertical"
             android:paddingStart="@dimen/space_xl"
             android:paddingEnd="@dimen/space_xl"
-            android:paddingTop="40dp"
+            android:paddingTop="32dp"
             android:paddingBottom="@dimen/space_l">
 
             <TextView
@@ -34,10 +39,90 @@
                 android:textColor="@color/text_secondary"
                 android:textSize="22sp" />
 
+            <TextView
+                android:id="@+id/readyBadge"
+                style="@style/Badge"
+                android:layout_marginTop="@dimen/space_m"
+                android:backgroundTint="@color/success_tint"
+                android:text="@string/ready_badge"
+                android:textColor="@color/success"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/setupSection"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+            <TextView
+                style="@style/SectionLabel"
+                android:text="@string/section_setup" />
+
+            <LinearLayout
+                style="@style/Card"
+                android:orientation="vertical">
+
+                <include android:id="@+id/rowAccessibility" layout="@layout/row_setup" />
+                <include android:id="@+id/rowCapture" layout="@layout/row_setup" />
+                <include android:id="@+id/rowStorage" layout="@layout/row_setup" />
+                <include android:id="@+id/rowNotifications" layout="@layout/row_setup" />
+            </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                style="@style/SectionLabel"
+                android:text="@string/section_target" />
+
+            <LinearLayout
+                android:id="@+id/targetCard"
+                style="@style/Card"
+                android:foreground="?android:attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="@dimen/space_l">
+
+                <ImageView
+                    android:id="@+id/targetIcon"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:importantForAccessibility="no" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/space_m"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/targetName"
+                        style="@style/Text.Title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1" />
+
+                    <TextView
+                        android:id="@+id/targetPackage"
+                        style="@style/Text.Caption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1" />
+                </LinearLayout>
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_chevron_right" />
+            </LinearLayout>
+
             <LinearLayout
                 android:id="@+id/resultCard"
                 style="@style/Card"
-                android:layout_marginTop="@dimen/space_xxl"
+                android:layout_marginTop="@dimen/space_l"
                 android:orientation="vertical"
                 android:padding="@dimen/space_l"
                 android:visibility="gone">
@@ -174,70 +259,6 @@
                         style="@style/Chip"
                         android:text="@string/export_zip" />
                 </LinearLayout>
-            </LinearLayout>
-
-            <TextView
-                style="@style/SectionLabel"
-                android:text="@string/section_setup" />
-
-            <LinearLayout
-                style="@style/Card"
-                android:orientation="vertical">
-
-                <include android:id="@+id/rowAccessibility" layout="@layout/row_setup" />
-                <include android:id="@+id/rowCapture" layout="@layout/row_setup" />
-                <include android:id="@+id/rowStorage" layout="@layout/row_setup" />
-                <include android:id="@+id/rowNotifications" layout="@layout/row_setup" />
-            </LinearLayout>
-
-            <TextView
-                style="@style/SectionLabel"
-                android:text="@string/section_target" />
-
-            <LinearLayout
-                android:id="@+id/targetCard"
-                style="@style/Card"
-                android:foreground="?android:attr/selectableItemBackground"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:padding="@dimen/space_l">
-
-                <ImageView
-                    android:id="@+id/targetIcon"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:importantForAccessibility="no" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="@dimen/space_m"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/targetName"
-                        style="@style/Text.Title"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:maxLines="1" />
-
-                    <TextView
-                        android:id="@+id/targetPackage"
-                        style="@style/Text.Caption"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:ellipsize="end"
-                        android:maxLines="1" />
-                </LinearLayout>
-
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_chevron_right" />
             </LinearLayout>
 
             <TextView
@@ -416,45 +437,54 @@
         </LinearLayout>
     </ScrollView>
 
+    </FrameLayout>
+
+    <!-- Start actions, always in reach -->
     <LinearLayout
+        android:id="@+id/captureActions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@drawable/bg_nav"
         android:orientation="vertical"
         android:paddingStart="@dimen/space_xl"
         android:paddingEnd="@dimen/space_xl"
         android:paddingTop="@dimen/space_s"
-        android:paddingBottom="@dimen/space_l">
+        android:paddingBottom="@dimen/space_m">
 
         <TextView
             android:id="@+id/setupHint"
             style="@style/Text.Caption"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="10dp"
+            android:layout_marginBottom="@dimen/space_s"
             android:gravity="center"
             android:maxLines="2" />
-
-        <Button
-            android:id="@+id/startButton"
-            style="@style/Button.Primary" />
 
         <LinearLayout
             android:id="@+id/moreActions"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_xs"
-            android:gravity="center"
+            android:layout_marginBottom="@dimen/space_s"
             android:orientation="horizontal">
 
-            <TextView
+            <Button
                 android:id="@+id/resumeButton"
-                style="@style/TextAction"
+                style="@style/Button.Tonal"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_marginEnd="@dimen/space_s"
                 android:visibility="gone" />
 
-            <TextView
+            <Button
                 android:id="@+id/fromHereButton"
-                style="@style/TextAction"
+                style="@style/Button.Tonal"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:text="@string/action_from_here" />
         </LinearLayout>
+
+        <Button
+            android:id="@+id/startButton"
+            style="@style/Button.Primary" />
     </LinearLayout>
 </LinearLayout>

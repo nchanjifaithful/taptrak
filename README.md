@@ -190,11 +190,12 @@ variables in `build-standalone.sh` at them, and run it. Produces `TapTrak.apk`.
 3. Choose an app and type the maximum number of screenshots, or turn on
    **Whole app, no limit** to keep going until every screen TapTrak can reach is captured.
    On a large app that can take hours.
-4. Tap **Start capture**. TapTrak returns with a summary when the run ends.
+4. Tap **Start capture** at the bottom of the screen. TapTrak returns with a summary when the
+   run ends.
 
-Two more ways to start:
+Two more ways to start sit just above it:
 
-- **Continue last run** appears when a run was stopped, or ended before it finished. It
+- **Continue** appears when a run was stopped, or ended before it finished. It
   picks up with the screens already found and goes on to the ones not yet explored. The run's
   progress is saved after each screenshot, so even a run cut short by a crash can continue.
 - **Start from a screen** opens the app and waits. Go to the screen you want to start from,

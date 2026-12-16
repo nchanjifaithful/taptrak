@@ -29,8 +29,10 @@
 
     <string name="action_start">Start capture</string>
     <string name="action_stop">Stop capture</string>
-    <string name="action_resume">Continue last run (%1$d screens so far)</string>
+    <string name="action_resume">Continue · %1$d screens</string>
     <string name="action_from_here">Start from a screen</string>
+    <string name="action_start_new">Start new run</string>
+    <string name="ready_badge">Ready to capture</string>
     <string name="status_from_here">Open the screen to start from, then tap ▶.</string>
     <string name="summary_from_here_done">Explored everything reachable from the starting screen.</string>
     <string name="section_options">Options</string>
