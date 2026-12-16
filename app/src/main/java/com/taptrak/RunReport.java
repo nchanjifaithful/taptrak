@@ -66,6 +66,7 @@ final class RunReport {
         final List<String> path = new ArrayList<>();
         String folder;
         String shot;
+        String fullShot;
         String thumb;
         Outcome outcome;
         String note;
@@ -209,6 +210,7 @@ final class RunReport {
                 s.put("depth", e.depth);
                 s.put("folder", e.folder);
                 s.put("screenshot", e.shot == null ? JSONObject.NULL : e.folder + "/" + e.shot);
+                if (e.fullShot != null) s.put("fullPage", e.folder + "/" + e.fullShot);
                 s.put("outcome", e.outcome.name().toLowerCase(Locale.ROOT));
                 if (e.outcome.label != null) s.put("outcomeLabel", e.outcome.label);
                 String why = explain(e);
@@ -286,6 +288,9 @@ final class RunReport {
         else h.append("Opened with “").append(esc(e.via)).append("”");
         if (e.shot != null) {
             h.append(" · <span class=\"file\">").append(esc(e.folder + "/" + e.shot)).append("</span>");
+        }
+        if (e.fullShot != null) {
+            h.append(" · <span class=\"file\">full page: ").append(esc(e.fullShot)).append("</span>");
         }
         h.append("</div>");
         if (e.outcome.needsLook() || e.outcome == Outcome.DUPLICATE) {

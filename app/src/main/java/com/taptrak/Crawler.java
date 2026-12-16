@@ -25,6 +25,8 @@ public final class Crawler {
     public static volatile String targetPackage = "";
     public static volatile String targetLabel = "";
     public static volatile int maxShots = 10000;
+    /** Also save each scrolling page whole, as one tall image. */
+    public static volatile boolean fullPage = true;
 
     public static volatile State state = State.IDLE;
     public static volatile String statusText = "";

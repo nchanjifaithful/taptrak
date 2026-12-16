@@ -152,6 +152,26 @@ final class ScreenshotStore {
         return name;
     }
 
+    /**
+     * Queues a full-length screenshot, named after the screen's own screenshot. Returns its file
+     * name. The bitmap is recycled after.
+     */
+    String saveFullPage(Bitmap bitmap, String folderPath, String shotName) {
+        String folder = safePath(folderPath);
+        String name = shotName.replaceFirst("\\.jpg$", "") + " (full page).jpg";
+        queueSlots.acquireUninterruptibly();
+        writer.execute(() -> {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) saveToMediaStore(bitmap, folder, name);
+                else saveToFile(bitmap, folder, name);
+            } finally {
+                bitmap.recycle();
+                queueSlots.release();
+            }
+        });
+        return name;
+    }
+
     /** Queues a small copy of the screenshot for the report. Returns its file name. */
     String saveThumb(Bitmap bitmap, int index) {
         int height = Math.max(1, bitmap.getHeight() * THUMB_WIDTH / Math.max(1, bitmap.getWidth()));

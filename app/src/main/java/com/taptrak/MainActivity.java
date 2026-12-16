@@ -35,6 +35,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
     private static final String KEY_LABEL = "label";
     private static final String KEY_LIMIT = "max_screenshots";
     private static final String KEY_ASKED_NOTIFICATIONS = "asked_notifications";
+    private static final String KEY_FULL_PAGE = "full_page";
 
     private static final int LIMIT_DEFAULT = 10000;
 
@@ -46,6 +47,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
     private TextView resultSummary, resultPath;
     private Button startButton;
     private EditText limitInput;
+    private android.widget.CompoundButton optionFullPage;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -66,6 +68,10 @@ public class MainActivity extends Activity implements Crawler.Listener {
         resultSummary = findViewById(R.id.resultSummary);
         resultPath = findViewById(R.id.resultPath);
         startButton = findViewById(R.id.startButton);
+        optionFullPage = findViewById(R.id.optionFullPage);
+        optionFullPage.setChecked(prefs.getBoolean(KEY_FULL_PAGE, true));
+        optionFullPage.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean(KEY_FULL_PAGE, on).apply());
+        findViewById(R.id.optionFullPageRow).setOnClickListener(v -> optionFullPage.toggle());
 
         rowAccessibility.setOnClickListener(v -> {
             if (CrawlerAccessibilityService.instance == null) {
@@ -133,6 +139,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
         startButton.setText(active ? R.string.action_stop : R.string.action_start);
         startButton.setBackgroundResource(active ? R.drawable.bg_button_danger : R.drawable.bg_button_primary);
         startButton.setEnabled(active || ready);
+        optionFullPage.setEnabled(!active);
         limitInput.setEnabled(!active);
 
         if (active) {
@@ -166,6 +173,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
             service.stopCrawl();
             return;
         }
+        Crawler.fullPage = optionFullPage.isChecked();
         Crawler.targetPackage = prefs.getString(KEY_PACKAGE, "");
         Crawler.targetLabel = prefs.getString(KEY_LABEL, Crawler.targetPackage);
         Crawler.maxShots = readLimit();

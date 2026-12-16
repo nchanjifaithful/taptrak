@@ -105,6 +105,10 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private static final int MAX_STEPS = 1000000;
     /** Scrolls on one visit to a screen, looking for elements further down. */
     private static final int MAX_SCROLLS_PER_VISIT = 30;
+    /** Scroll steps joined into one full-length screenshot. */
+    private static final int MAX_FULL_PAGE_SCROLLS = 25;
+    private static final long FULL_PAGE_SETTLE = 350;
+    private static final long SCROLL_BACK_PAUSE = 120;
     private static final int MAX_TAPS_PER_NODE = 400;
     /** Distinct same-layout pages a list's rows may open before the rest count as the same page. */
     private static final int MAX_SAME_TEMPLATE_PAGES = 10;
@@ -167,6 +171,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         String note;                          // the message behind the outcome, if any
         String sameAs;                        // for a duplicate, the screen it looked like
         String thumb;                         // its thumbnail's file name in the report cache
+        String fullShot;                      // its full-length screenshot, if it scrolls
         final List<Shown> shown = new ArrayList<>(); // its tappable elements, as captured
         int shotWidth, shotHeight;
     }
@@ -515,9 +520,62 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             return;
         }
 
-        if (!node.captured) node.captured = captureStable(node, a);
+        if (!node.captured) {
+            node.captured = captureStable(node, a);
+            if (node.shot != null && Crawler.fullPage && captureFullPage(node, a)) {
+                reschedule(STEP_DELAY);           // scrolled and back: look again before tapping
+                return;
+            }
+        }
 
         chooseAndAct(node, a);
+    }
+
+    /**
+     * Saves the whole of a scrolling page as one tall image next to its screenshot, then scrolls
+     * back to the top. Returns true if it scrolled.
+     */
+    private boolean captureFullPage(Node node, ScreenAnalyzer.Result a) {
+        ScreenCaptureService capture = ScreenCaptureService.instance;
+        AccessibilityNodeInfo area = a.scrollable;
+        if (capture == null || area == null || a.scrollBounds == null) return false;
+        if (a.scrollBounds.height() < getResources().getDisplayMetrics().heightPixels / 4) return false;
+        long hiddenAt = overlay.hideForCapture();
+        int scrolls = 0;
+        PageStitcher stitcher = null;
+        try {
+            Bitmap first = capture.captureFrameAfter(hiddenAt + HIDE_FRAME_GAP);
+            if (first == null) return false;
+            stitcher = new PageStitcher(first, a.scrollBounds, navBarOverlap(a.scrollBounds, first.getHeight()));
+            while (scrolls < MAX_FULL_PAGE_SCROLLS && !stitcher.full()
+                    && Crawler.state == Crawler.State.RUNNING) {
+                area.refresh();
+                if (!area.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) break;
+                scrolls++;
+                long scrolledAt = SystemClock.uptimeMillis();
+                SystemClock.sleep(FULL_PAGE_SETTLE);
+                capture.awaitQuietScreen(PIXEL_QUIET, PIXEL_MAX_WAIT);
+                Bitmap frame = capture.captureFrameAfter(scrolledAt);
+                if (frame == null) break;
+                if (stitcher.add(frame) <= 0) { frame.recycle(); break; }
+            }
+            if (stitcher.grew()) {
+                Bitmap page = stitcher.compose();
+                stitcher = null;
+                node.fullShot = store.saveFullPage(page, node.folder, node.shot);
+            }
+        } catch (RuntimeException | OutOfMemoryError e) {
+            // A page too big to join is left with its ordinary screenshot.
+        } finally {
+            if (stitcher != null) stitcher.discard();
+            for (int i = 0; i <= scrolls; i++) {
+                area.refresh();
+                if (!area.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) break;
+                SystemClock.sleep(SCROLL_BACK_PAUSE);
+            }
+            overlay.showAfterCapture();
+        }
+        return scrolls > 0;
     }
 
     /** Taps the page's Retry button once, in case the failure was a passing one. */
@@ -706,6 +764,28 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         lastAction.listItem = c.listItem;
         scrolledFrom = null;
         tapCandidate(c);
+    }
+
+    /** How far the system navigation bar reaches up into this area, in pixels. */
+    private int navBarOverlap(Rect area, int screenHeight) {
+        int top = screenHeight;
+        List<AccessibilityWindowInfo> windows = getWindows();
+        if (windows != null) {
+            Rect r = new Rect();
+            for (AccessibilityWindowInfo w : windows) {
+                if (w.getType() != AccessibilityWindowInfo.TYPE_SYSTEM) continue;
+                w.getBoundsInScreen(r);
+                // A bar along the bottom edge: the navigation bar or gesture handle.
+                if (r.bottom >= screenHeight && r.top > screenHeight / 2 && r.width() > r.height()) {
+                    top = Math.min(top, r.top);
+                }
+            }
+        }
+        if (top == screenHeight) {
+            int id = getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+            if (id != 0) top = screenHeight - getResources().getDimensionPixelSize(id);
+        }
+        return Math.max(0, area.bottom - top);
     }
 
     private void tapCandidate(ScreenAnalyzer.Candidate c) {
@@ -1283,6 +1363,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         e.path.addAll(path);
         e.folder = n.folder;
         e.shot = n.shot;
+        e.fullShot = n.fullShot;
         e.thumb = n.thumb;
         e.outcome = n.outcome;
         e.note = n.note;
