@@ -49,7 +49,7 @@ jobs:
           TAPTRAK_KEYSTORE_PASSWORD: ${{ secrets.TAPTRAK_KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew testDebugUnitTest assembleDebug --no-daemon
 
       - name: Name the APK and show its signature
         run: |

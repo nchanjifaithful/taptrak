@@ -189,6 +189,12 @@ Open the folder in Android Studio and Run, or:
 ```
 APK: `app/build/outputs/apk/debug/app-debug.apk`.
 
+Unit tests (the report, the Library's history and file naming) run on the JVM, no device:
+```
+./gradlew testDebugUnitTest
+```
+The cloud build runs them before every build.
+
 ### 3. Standalone tools (no IDE, no Gradle)
 Install the official *command-line tools* + a *build-tools* package, point the
 variables in `build-standalone.sh` at them, and run it. Produces `TapTrak.apk`.

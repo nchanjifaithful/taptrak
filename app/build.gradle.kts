@@ -42,8 +42,17 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // Unit tests run on the JVM against Android's stub classes; stubs return defaults instead of
+    // throwing, and a real org.json stands in for Android's.
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 // No runtime dependencies: the app uses only the Android framework, which keeps the APK tiny.
+// Test libraries are for `gradlew test` only and never reach the APK.
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
