@@ -37,6 +37,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
     private static final String KEY_ASKED_NOTIFICATIONS = "asked_notifications";
     private static final String KEY_FULL_PAGE = "full_page";
     private static final String KEY_CLIPS = "clips";
+    private static final String KEY_NO_LIMIT = "no_limit";
 
     private static final int LIMIT_DEFAULT = 10000;
 
@@ -48,7 +49,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
     private TextView resultSummary, resultPath;
     private Button startButton;
     private EditText limitInput;
-    private android.widget.CompoundButton optionFullPage, optionClips;
+    private android.widget.CompoundButton optionNoLimit, optionFullPage, optionClips;
     private TextView resumeButton, fromHereButton;
 
     @Override
@@ -72,6 +73,13 @@ public class MainActivity extends Activity implements Crawler.Listener {
         startButton = findViewById(R.id.startButton);
         resumeButton = findViewById(R.id.resumeButton);
         fromHereButton = findViewById(R.id.fromHereButton);
+        optionNoLimit = findViewById(R.id.optionNoLimit);
+        optionNoLimit.setChecked(prefs.getBoolean(KEY_NO_LIMIT, false));
+        optionNoLimit.setOnCheckedChangeListener((b, on) -> {
+            prefs.edit().putBoolean(KEY_NO_LIMIT, on).apply();
+            bindLimit();
+        });
+        findViewById(R.id.optionNoLimitRow).setOnClickListener(v -> optionNoLimit.toggle());
         optionFullPage = findViewById(R.id.optionFullPage);
         optionClips = findViewById(R.id.optionClips);
         optionFullPage.setChecked(prefs.getBoolean(KEY_FULL_PAGE, true));
@@ -155,9 +163,10 @@ public class MainActivity extends Activity implements Crawler.Listener {
         resumeButton.setVisibility(!active && ready && saved > 0 ? View.VISIBLE : View.GONE);
         if (saved > 0) resumeButton.setText(getString(R.string.action_resume, saved));
         fromHereButton.setVisibility(!active && ready ? View.VISIBLE : View.GONE);
+        optionNoLimit.setEnabled(!active);
         optionFullPage.setEnabled(!active);
         optionClips.setEnabled(!active);
-        limitInput.setEnabled(!active);
+        bindLimit();
 
         if (active) {
             setupHint.setText(Crawler.statusText);
@@ -203,9 +212,14 @@ public class MainActivity extends Activity implements Crawler.Listener {
         Crawler.recordClips = optionClips.isChecked();
         Crawler.targetPackage = prefs.getString(KEY_PACKAGE, "");
         Crawler.targetLabel = prefs.getString(KEY_LABEL, Crawler.targetPackage);
-        Crawler.maxShots = readLimit();
-        prefs.edit().putInt(KEY_LIMIT, Crawler.maxShots).apply();
-        limitInput.setText(String.valueOf(Crawler.maxShots));
+        Crawler.noLimit = optionNoLimit.isChecked();
+        if (Crawler.noLimit) {
+            Crawler.maxShots = Integer.MAX_VALUE;
+        } else {
+            Crawler.maxShots = readLimit();
+            prefs.edit().putInt(KEY_LIMIT, Crawler.maxShots).apply();
+            limitInput.setText(String.valueOf(Crawler.maxShots));
+        }
         service.startCrawl(resume);
         moveTaskToBack(true);
     }
@@ -238,6 +252,19 @@ public class MainActivity extends Activity implements Crawler.Listener {
                 done ? R.drawable.ic_check_circle : R.drawable.ic_circle_outline);
         ((TextView) row.findViewById(R.id.rowSubtitle)).setText(done ? R.string.setup_done : hint);
         row.findViewById(R.id.rowChevron).setVisibility(done ? View.GONE : View.VISIBLE);
+    }
+
+    /** The limit field is set aside while the whole app is to be explored. */
+    private void bindLimit() {
+        boolean noLimit = optionNoLimit.isChecked();
+        limitInput.setEnabled(!noLimit && !Crawler.isActive());
+        limitInput.setAlpha(noLimit ? 0.5f : 1f);
+        if (noLimit) {
+            limitInput.setText("");
+            limitInput.setHint(R.string.limit_none);
+        } else if (limitInput.getText().length() == 0) {
+            limitInput.setText(String.valueOf(prefs.getInt(KEY_LIMIT, LIMIT_DEFAULT)));
+        }
     }
 
     private int readLimit() {

@@ -133,6 +133,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private static final int MAX_SPLASH_WAITS = 10;
     private static final int MAX_FOREIGN_BACKS = 4;
     private static final int MAX_RELAUNCHES = 250;
+    private static final int MAX_RELAUNCHES_NO_LIMIT = 1000;
     private static final int MAX_FRONTIER_TRIES = 6;  // give up on an unreachable frontier node
     private static final int CLEAR_POLLS_TO_RESUME = 2;
     /** Polls a hidden window must stay in front before it counts as a system prompt. */
@@ -1076,7 +1077,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             finish(getString(R.string.summary_from_here_done));
             return;
         }
-        if (++relaunches > MAX_RELAUNCHES || !launchTarget()) {
+        if (++relaunches > (Crawler.noLimit ? MAX_RELAUNCHES_NO_LIMIT : MAX_RELAUNCHES) || !launchTarget()) {
             finish(doneMessage());
             return;
         }
