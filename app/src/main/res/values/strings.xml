@@ -39,7 +39,8 @@
     <string name="library_subtitle">Every app you\'ve captured, newest first.</string>
     <string name="library_empty">Nothing captured yet</string>
     <string name="library_empty_hint">Apps show up here after their first run.</string>
-    <string name="library_app_meta">%1$s · %2$s · last %3$s</string>
+    <string name="library_app_meta">%1$s · %2$s · %3$s</string>
+    <string name="just_now">just now</string>
     <string name="gallery_need_look">Needs a look</string>
     <string name="gallery_screens">screens</string>
     <string name="export_pdf_short">PDF</string>

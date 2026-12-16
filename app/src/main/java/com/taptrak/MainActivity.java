@@ -182,7 +182,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
             String runs = getResources().getQuantityString(R.plurals.runs, a.runs.size(), a.runs.size());
             String shots = getResources().getQuantityString(R.plurals.screenshots, a.shots(), a.shots());
             ((TextView) card.findViewById(R.id.libMeta)).setText(getString(R.string.library_app_meta,
-                    runs, shots, android.text.format.DateUtils.getRelativeTimeSpanString(last.endedAt)));
+                    runs, shots, ago(last.endedAt)));
             ImageView icon = card.findViewById(R.id.libIcon);
             try {
                 icon.setImageDrawable(getPackageManager().getApplicationIcon(a.pkg));
@@ -382,6 +382,14 @@ public class MainActivity extends Activity implements Crawler.Listener {
         } else if (limitInput.getText().length() == 0) {
             limitInput.setText(String.valueOf(prefs.getInt(KEY_LIMIT, LIMIT_DEFAULT)));
         }
+    }
+
+    /** "just now" for the last minute, then "5 minutes ago", "yesterday" and so on. */
+    private CharSequence ago(long time) {
+        long now = System.currentTimeMillis();
+        if (now - time < android.text.format.DateUtils.MINUTE_IN_MILLIS) return getString(R.string.just_now);
+        return android.text.format.DateUtils.getRelativeTimeSpanString(time, now,
+                android.text.format.DateUtils.MINUTE_IN_MILLIS);
     }
 
     private int readLimit() {
