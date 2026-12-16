@@ -56,11 +56,14 @@ final class ScreenshotStore {
     private static final int THUMB_WIDTH = 360;
     private static final int THUMB_QUALITY = 72;
 
-    ScreenshotStore(Context context, String appLabel) {
+    ScreenshotStore(Context context, String appLabel) { this(context, appLabel, false); }
+
+    /** {@code keepThumbs} keeps the thumbnails of a run being continued. */
+    ScreenshotStore(Context context, String appLabel, boolean keepThumbs) {
         this.context = context.getApplicationContext();
         this.appFolder = safeName(appLabel, "App");
-        this.thumbDir = new File(this.context.getCacheDir(), "report-thumbs");
-        writer.execute(this::clearThumbs);
+        this.thumbDir = new File(new File(this.context.getFilesDir(), "report-thumbs"), appFolder);
+        if (!keepThumbs) writer.execute(this::clearThumbs);
         seedNumbering();
     }
 

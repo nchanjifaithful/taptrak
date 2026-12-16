@@ -29,6 +29,10 @@
 
     <string name="action_start">Start capture</string>
     <string name="action_stop">Stop capture</string>
+    <string name="action_resume">Continue last run (%1$d screens so far)</string>
+    <string name="action_from_here">Start from a screen</string>
+    <string name="status_from_here">Open the screen to start from, then tap ▶.</string>
+    <string name="summary_from_here_done">Explored everything reachable from the starting screen.</string>
     <string name="section_options">Options</string>
     <string name="option_full_page">Full-length screenshots</string>
     <string name="option_full_page_hint">Pages that scroll are also saved whole, as one tall image.</string>

@@ -49,6 +49,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
     private Button startButton;
     private EditText limitInput;
     private android.widget.CompoundButton optionFullPage, optionClips;
+    private TextView resumeButton, fromHereButton;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -69,6 +70,8 @@ public class MainActivity extends Activity implements Crawler.Listener {
         resultSummary = findViewById(R.id.resultSummary);
         resultPath = findViewById(R.id.resultPath);
         startButton = findViewById(R.id.startButton);
+        resumeButton = findViewById(R.id.resumeButton);
+        fromHereButton = findViewById(R.id.fromHereButton);
         optionFullPage = findViewById(R.id.optionFullPage);
         optionClips = findViewById(R.id.optionClips);
         optionFullPage.setChecked(prefs.getBoolean(KEY_FULL_PAGE, true));
@@ -77,6 +80,8 @@ public class MainActivity extends Activity implements Crawler.Listener {
         optionClips.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean(KEY_CLIPS, on).apply());
         findViewById(R.id.optionFullPageRow).setOnClickListener(v -> optionFullPage.toggle());
         findViewById(R.id.optionClipsRow).setOnClickListener(v -> optionClips.toggle());
+        resumeButton.setOnClickListener(v -> startRun(true, false));
+        fromHereButton.setOnClickListener(v -> startRun(false, true));
 
         rowAccessibility.setOnClickListener(v -> {
             if (CrawlerAccessibilityService.instance == null) {
@@ -144,6 +149,10 @@ public class MainActivity extends Activity implements Crawler.Listener {
         startButton.setText(active ? R.string.action_stop : R.string.action_start);
         startButton.setBackgroundResource(active ? R.drawable.bg_button_danger : R.drawable.bg_button_primary);
         startButton.setEnabled(active || ready);
+        int saved = pkg == null ? 0 : CrawlerAccessibilityService.savedRunScreens(this, pkg);
+        resumeButton.setVisibility(!active && ready && saved > 0 ? View.VISIBLE : View.GONE);
+        if (saved > 0) resumeButton.setText(getString(R.string.action_resume, saved));
+        fromHereButton.setVisibility(!active && ready ? View.VISIBLE : View.GONE);
         optionFullPage.setEnabled(!active);
         optionClips.setEnabled(!active);
         limitInput.setEnabled(!active);
@@ -179,6 +188,14 @@ public class MainActivity extends Activity implements Crawler.Listener {
             service.stopCrawl();
             return;
         }
+        startRun(false, false);
+    }
+
+    /** Starts a run: fresh, continuing the last stopped one, or from a screen you open. */
+    private void startRun(boolean resume, boolean fromHere) {
+        CrawlerAccessibilityService service = CrawlerAccessibilityService.instance;
+        if (service == null || Crawler.isActive()) return;
+        Crawler.fromHere = fromHere;
         Crawler.fullPage = optionFullPage.isChecked();
         Crawler.recordClips = optionClips.isChecked();
         Crawler.targetPackage = prefs.getString(KEY_PACKAGE, "");
@@ -186,7 +203,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
         Crawler.maxShots = readLimit();
         prefs.edit().putInt(KEY_LIMIT, Crawler.maxShots).apply();
         limitInput.setText(String.valueOf(Crawler.maxShots));
-        service.startCrawl();
+        service.startCrawl(resume);
         moveTaskToBack(true);
     }
 

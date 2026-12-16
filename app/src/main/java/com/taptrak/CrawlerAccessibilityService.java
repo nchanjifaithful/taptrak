@@ -22,6 +22,15 @@ import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -304,12 +313,18 @@ public class CrawlerAccessibilityService extends AccessibilityService {
 
     // ---- Controls -----------------------------------------------------------
 
-    public void startCrawl() {
+    public void startCrawl() { startCrawl(false); }
+
+    /**
+     * Starts a run. {@code resume} picks up the last stopped run of this app where it left off;
+     * with {@link Crawler#fromHere} set, the run waits for you to open the screen to start from.
+     */
+    public void startCrawl(boolean resume) {
         overlay.attach();
         engine.post(() -> {
             if (store != null) store.close();
-            store = new ScreenshotStore(this, Crawler.targetLabel);
-            beginRun();
+            store = new ScreenshotStore(this, Crawler.targetLabel, resume);
+            beginRun(resume);
         });
     }
 
@@ -346,7 +361,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             if (!Crawler.isActive()) return;
             engine.removeCallbacks(stepRunnable);
             store.deleteRunShots();
-            beginRun();
+            deleteSavedRun(this, Crawler.targetPackage);
+            beginRun(false);
         });
     }
 
@@ -354,7 +370,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         engine.post(() -> finish(getString(R.string.summary_stopped)));
     }
 
-    private void beginRun() {
+    private void beginRun(boolean resume) {
         Crawler.resetCounters();
         Crawler.lastReportUri = null;
         Crawler.lastReportPath = null;
@@ -383,7 +399,17 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         errorRetries.clear();
         hiddenPolls = 0;
         seenTarget = false;
+        if (resume && !loadRun()) resume = false;
+        if (!resume) deleteSavedRun(this, Crawler.targetPackage);
+        if (Crawler.fromHere && !resume) {
+            // Wait, paused, while you open the screen to start from; ▶ starts the run there.
+            Crawler.state = Crawler.State.PAUSED;
+            if (launchTarget()) Crawler.status(getString(R.string.status_from_here));
+            else finish(getString(R.string.summary_launch_failed));
+            return;
+        }
         Crawler.state = Crawler.State.RUNNING;
+        if (resume) nav = Nav.RELAUNCHED;
         if (launchTarget()) {
             Crawler.status(getString(R.string.status_exploring));
             engine.postDelayed(stepRunnable, FIRST_STEP_DELAY);
@@ -414,6 +440,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         Crawler.lastSummary = getString(R.string.summary_format, why, Crawler.shotCount,
                 Crawler.folderCount, Crawler.duplicatesSkipped, Crawler.permissionsGranted);
         Crawler.status(why);
+        if (frontier() != null && !nodes.isEmpty()) saveRun();
+        else deleteSavedRun(this, Crawler.targetPackage);
         if (store != null && !nodes.isEmpty()) {
             store.saveMap(appMap());
             store.saveReport(report(why));
@@ -438,7 +466,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             if (state != Crawler.State.RUNNING) { stepWaiting(state, root, pkg); return; }
 
             if (Crawler.shotCount >= Crawler.maxShots) { finish(getString(R.string.summary_limit)); return; }
-            if (++steps > MAX_STEPS) { finish(getString(R.string.summary_complete)); return; }
+            if (++steps > MAX_STEPS) { finish(doneMessage()); return; }
             if (isOnline()) {
                 offlineAccepted = false;
             } else if (!offlineAccepted) {
@@ -508,6 +536,11 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         }
         ScreenAnalyzer.Result a = analyze(root);
         Node known = lookup(a.pageKey);
+        if (Crawler.fromHere && this.root != null && known == null && lastAction == null && scrolledFrom == null) {
+            // Back led above the starting screen: everything below it has been reached.
+            finish(getString(R.string.summary_from_here_done));
+            return;
+        }
         boolean fresh = known == null || !known.captured;
         if (a.loading) {
             // Content coming over the network: give it time to arrive before capturing.
@@ -642,7 +675,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
                 node.parentKey = source.key;
                 node.via = lastAction.label;
             }
-            if (home == null && !a.auth && hasBottomTabs(a)) {
+            if (home == null && !a.auth && !Crawler.fromHere && hasBottomTabs(a)) {
                 // The tabbed main screen heads its own tree, rather than sitting under the
                 // onboarding screens that led to it the first time.
                 home = node;
@@ -689,6 +722,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private String folderFor(ScreenAnalyzer.Result a, Node source) {
         if (a.auth) return FOLDER_SIGN_IN;
         if (source == null) {
+            if (Crawler.fromHere) return firstNonEmpty(a.title, FOLDER_START);
             if (home != null) return FOLDER_HOME;
             return hasBottomTabs(a) ? FOLDER_HOME : FOLDER_START;
         }
@@ -816,6 +850,10 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         for (int i = 0; i < times.size(); i++) pendingClipTimes[i] = times.get(i);
     }
 
+    private String doneMessage() {
+        return getString(Crawler.fromHere ? R.string.summary_from_here_done : R.string.summary_complete);
+    }
+
     /** How far the system navigation bar reaches up into this area, in pixels. */
     private int navBarOverlap(Rect area, int screenHeight) {
         int top = screenHeight;
@@ -930,7 +968,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
 
     /** Heads for the nearest screen with work left: along known edges, else Back, else relaunch. */
     private void goToFrontier(Node from, ScreenAnalyzer.Result a) {
-        if (frontier() == null) { finish(getString(R.string.summary_complete)); return; }
+        if (frontier() == null) { finish(doneMessage()); return; }
 
         for (int stale = 0; stale < MAX_STALE_EDGES; stale++) {
             Route route = nearestUnfinished(from);
@@ -959,7 +997,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         if (nav == Nav.RELAUNCHED) {
             // Freshly opened and no known way on: what's left can't be reached from the start.
             giveUpUnreachable(from);
-            if (frontier() == null) { finish(getString(R.string.summary_complete)); return; }
+            if (frontier() == null) { finish(doneMessage()); return; }
         }
         if (nav != Nav.BACK_SEARCH) { nav = Nav.BACK_SEARCH; backsLeft = MAX_BACKS_SEARCH; }
         if (backsLeft > 0) {
@@ -1033,8 +1071,13 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     }
 
     private void relaunch() {
+        if (Crawler.fromHere) {
+            // Reopening the app would leave the part being explored.
+            finish(getString(R.string.summary_from_here_done));
+            return;
+        }
         if (++relaunches > MAX_RELAUNCHES || !launchTarget()) {
-            finish(getString(R.string.summary_complete));
+            finish(doneMessage());
             return;
         }
         nav = Nav.RELAUNCHED;
@@ -1058,7 +1101,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     }
 
     private void onLost() {
-        if (frontier() == null) finish(getString(R.string.summary_complete));
+        if (frontier() == null) finish(doneMessage());
         else relaunch();
     }
 
@@ -1278,6 +1321,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
                 TextUtils.join("\n", a.text));
         store.saveMap(appMap());
         Crawler.shotCount++;
+        saveRun();
         Crawler.folderCount = store.folderCount();
         Crawler.status(getString(R.string.status_saved, node.folder));
         return true;
@@ -1479,6 +1523,199 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         List<String> below = new ArrayList<>(path);
         below.add(n.title);
         for (Node k : kids) addEntries(r, k, depth + 1, below, children, added);
+    }
+
+    // ---- Saved runs ---------------------------------------------------------
+
+    private static File savedRunFile(android.content.Context context, String pkg) {
+        return new File(new File(context.getFilesDir(), "runs"), pkg + ".json");
+    }
+
+    /** Screens found by the saved, unfinished run of this app, or 0 when there is none. */
+    public static int savedRunScreens(android.content.Context context, String pkg) {
+        File f = savedRunFile(context, pkg);
+        if (!f.isFile()) return 0;
+        try {
+            return new JSONObject(readText(f)).getJSONArray("nodes").length();
+        } catch (IOException | JSONException e) {
+            return 0;
+        }
+    }
+
+    static void deleteSavedRun(android.content.Context context, String pkg) {
+        //noinspection ResultOfMethodCallIgnored
+        savedRunFile(context, pkg).delete();
+    }
+
+    private static String readText(File f) throws IOException {
+        byte[] b = new byte[(int) f.length()];
+        try (FileInputStream in = new FileInputStream(f)) {
+            int off = 0;
+            while (off < b.length) {
+                int n = in.read(b, off, b.length - off);
+                if (n < 0) break;
+                off += n;
+            }
+        }
+        return new String(b, StandardCharsets.UTF_8);
+    }
+
+    /** Writes the map of screens found so far, so a stopped run can be continued later. */
+    private void saveRun() {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("startedAt", runStartedAt);
+            o.put("root", root == null ? JSONObject.NULL : root.key);
+            o.put("home", home == null ? JSONObject.NULL : home.key);
+            o.put("shots", Crawler.shotCount);
+            o.put("folders", Crawler.folderCount);
+            o.put("duplicates", Crawler.duplicatesSkipped);
+            o.put("permissions", Crawler.permissionsGranted);
+            o.put("fromHere", Crawler.fromHere);
+            o.put("aliases", new JSONObject(aliases));
+            o.put("skippedAuth", new JSONArray(skippedAuth));
+            JSONArray list = new JSONArray();
+            for (Node n : nodes.values()) list.put(nodeJson(n));
+            o.put("nodes", list);
+            File f = savedRunFile(this, Crawler.targetPackage);
+            File dir = f.getParentFile();
+            if (dir != null && !dir.isDirectory() && !dir.mkdirs()) return;
+            try (FileOutputStream out = new FileOutputStream(f)) {
+                out.write(o.toString().getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (IOException | JSONException ignored) {
+        }
+    }
+
+    private boolean loadRun() {
+        try {
+            JSONObject o = new JSONObject(readText(savedRunFile(this, Crawler.targetPackage)));
+            nodes.clear();
+            JSONArray list = o.getJSONArray("nodes");
+            for (int i = 0; i < list.length(); i++) {
+                Node n = nodeFrom(list.getJSONObject(i));
+                nodes.put(n.key, n);
+            }
+            root = o.isNull("root") ? null : nodes.get(o.getString("root"));
+            home = o.isNull("home") ? null : nodes.get(o.getString("home"));
+            runStartedAt = o.getLong("startedAt");
+            Crawler.shotCount = o.getInt("shots");
+            Crawler.folderCount = o.optInt("folders");
+            Crawler.duplicatesSkipped = o.getInt("duplicates");
+            Crawler.permissionsGranted = o.getInt("permissions");
+            Crawler.fromHere = o.optBoolean("fromHere");
+            JSONObject al = o.getJSONObject("aliases");
+            for (java.util.Iterator<String> it = al.keys(); it.hasNext(); ) {
+                String k = it.next();
+                aliases.put(k, al.getString(k));
+            }
+            JSONArray sk = o.getJSONArray("skippedAuth");
+            for (int i = 0; i < sk.length(); i++) skippedAuth.add(sk.getString(i));
+            // Screens that ran out of tries last time get another chance.
+            for (Node n : nodes.values()) n.frontierTries = 0;
+            return !nodes.isEmpty();
+        } catch (IOException | JSONException | RuntimeException e) {
+            nodes.clear();
+            aliases.clear();
+            skippedAuth.clear();
+            root = null;
+            home = null;
+            runStartedAt = System.currentTimeMillis();
+            Crawler.resetCounters();
+            return false;
+        }
+    }
+
+    private static JSONObject nodeJson(Node n) throws JSONException {
+        JSONObject o = new JSONObject();
+        o.put("key", n.key).put("title", n.title).put("folder", n.folder);
+        o.put("parent", n.parentKey == null ? JSONObject.NULL : n.parentKey);
+        o.put("shot", n.shot == null ? JSONObject.NULL : n.shot);
+        o.put("fullShot", n.fullShot == null ? JSONObject.NULL : n.fullShot);
+        o.put("clip", n.clip == null ? JSONObject.NULL : n.clip);
+        o.put("thumb", n.thumb == null ? JSONObject.NULL : n.thumb);
+        o.put("via", n.via == null ? JSONObject.NULL : n.via);
+        o.put("note", n.note == null ? JSONObject.NULL : n.note);
+        o.put("sameAs", n.sameAs == null ? JSONObject.NULL : n.sameAs);
+        o.put("order", n.order).put("captured", n.captured).put("exhausted", n.exhausted)
+                .put("listDone", n.listDone).put("auth", n.auth).put("scrolledToEnd", n.scrolledToEnd)
+                .put("taps", n.taps).put("gridTaps", n.gridTaps).put("outcome", n.outcome.name())
+                .put("w", n.shotWidth).put("h", n.shotHeight);
+        o.put("actions", new JSONArray(n.actions));
+        o.put("tried", new JSONArray(n.tried));
+        o.put("listActions", new JSONArray(n.listActions));
+        o.put("edges", new JSONObject(n.edges));
+        o.put("edgeLabels", new JSONObject(n.edgeLabels));
+        o.put("templateCounts", new JSONObject(n.listTemplateCounts));
+        o.put("templateNodes", new JSONObject(n.listTemplateNodes));
+        JSONArray shown = new JSONArray();
+        for (Shown s : n.shown) {
+            shown.put(new JSONObject().put("sig", s.signature).put("label", s.label == null ? "" : s.label)
+                    .put("kind", s.kind).put("b", new JSONArray(new int[]{s.bounds.left, s.bounds.top,
+                            s.bounds.right, s.bounds.bottom})));
+        }
+        o.put("shown", shown);
+        return o;
+    }
+
+    private static Node nodeFrom(JSONObject o) throws JSONException {
+        Node n = new Node();
+        n.key = o.getString("key");
+        n.title = o.getString("title");
+        n.folder = o.getString("folder");
+        n.parentKey = o.isNull("parent") ? null : o.getString("parent");
+        n.shot = o.isNull("shot") ? null : o.getString("shot");
+        n.fullShot = o.isNull("fullShot") ? null : o.getString("fullShot");
+        n.clip = o.isNull("clip") ? null : o.getString("clip");
+        n.thumb = o.isNull("thumb") ? null : o.getString("thumb");
+        n.via = o.isNull("via") ? null : o.getString("via");
+        n.note = o.isNull("note") ? null : o.getString("note");
+        n.sameAs = o.isNull("sameAs") ? null : o.getString("sameAs");
+        n.order = o.getInt("order");
+        n.captured = o.getBoolean("captured");
+        n.exhausted = o.getBoolean("exhausted");
+        n.listDone = o.getBoolean("listDone");
+        n.auth = o.getBoolean("auth");
+        n.scrolledToEnd = o.getBoolean("scrolledToEnd");
+        n.taps = o.getInt("taps");
+        n.gridTaps = o.getInt("gridTaps");
+        n.outcome = RunReport.Outcome.valueOf(o.getString("outcome"));
+        n.shotWidth = o.getInt("w");
+        n.shotHeight = o.getInt("h");
+        addAll(n.actions, o.getJSONArray("actions"));
+        addAll(n.tried, o.getJSONArray("tried"));
+        addAll(n.listActions, o.getJSONArray("listActions"));
+        putAll(n.edges, o.getJSONObject("edges"));
+        putAll(n.edgeLabels, o.getJSONObject("edgeLabels"));
+        putAll(n.listTemplateNodes, o.getJSONObject("templateNodes"));
+        JSONObject tc = o.getJSONObject("templateCounts");
+        for (java.util.Iterator<String> it = tc.keys(); it.hasNext(); ) {
+            String k = it.next();
+            n.listTemplateCounts.put(k, tc.getInt(k));
+        }
+        JSONArray shown = o.getJSONArray("shown");
+        for (int i = 0; i < shown.length(); i++) {
+            JSONObject s = shown.getJSONObject(i);
+            Shown el = new Shown();
+            el.signature = s.getString("sig");
+            el.label = s.getString("label");
+            el.kind = s.getString("kind");
+            JSONArray b = s.getJSONArray("b");
+            el.bounds = new Rect(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3));
+            n.shown.add(el);
+        }
+        return n;
+    }
+
+    private static void addAll(Set<String> into, JSONArray from) throws JSONException {
+        for (int i = 0; i < from.length(); i++) into.add(from.getString(i));
+    }
+
+    private static void putAll(Map<String, String> into, JSONObject from) throws JSONException {
+        for (java.util.Iterator<String> it = from.keys(); it.hasNext(); ) {
+            String k = it.next();
+            into.put(k, from.getString(k));
+        }
     }
 
     private static String repeat(String s, int times) {

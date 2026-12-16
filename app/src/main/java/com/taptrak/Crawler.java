@@ -29,6 +29,8 @@ public final class Crawler {
     public static volatile boolean fullPage = true;
     /** Also record a short clip of each tap that opens a new screen. */
     public static volatile boolean recordClips = false;
+    /** Explore only what can be reached from the screen you open, without reopening the app. */
+    public static volatile boolean fromHere = false;
 
     public static volatile State state = State.IDLE;
     public static volatile String statusText = "";
