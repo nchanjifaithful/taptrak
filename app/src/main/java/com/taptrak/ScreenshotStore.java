@@ -39,6 +39,8 @@ final class ScreenshotStore {
     private static final int JPEG_QUALITY = 95;
     /** Full-size frames waiting to be written, before the crawl has to wait its turn. */
     private static final int MAX_QUEUED = 4;
+    /** How many numbers a screenshot may skip past names an earlier install left behind. */
+    private static final int MAX_NAME_TRIES = 200;
 
     private final Context context;
     private final String appFolder;
@@ -137,18 +139,34 @@ final class ScreenshotStore {
         Integer last = perFolder.get(folder);
         if (last == null) last = existing.get(folder);
         int index = last == null ? 1 : last + 1;
+        String title = safeName(screenTitle, "Screen");
+        String base = String.format(Locale.US, "%03d_%s", index, title);
+        Uri reserved = null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // Android hides an earlier install's files from this one, so the numbering above can
+            // land on a name that is taken; Android would then save under "name (1).jpg" and the
+            // report would point at the old image. Claim the name first, and move on if taken.
+            for (int tries = 0; tries < MAX_NAME_TRIES; tries++) {
+                reserved = reserve(folder, base + ".jpg");
+                if (reserved != Uri.EMPTY) break;
+                index++;
+                base = String.format(Locale.US, "%03d_%s", index, title);
+            }
+            if (reserved == Uri.EMPTY) reserved = null;
+        }
         perFolder.put(folder, index);
-        String base = String.format(Locale.US, "%03d_%s", index, safeName(screenTitle, "Screen"));
         String name = base + ".jpg";
+        String textName = base + ".txt";
+        Uri claimed = reserved;
 
         queueSlots.acquireUninterruptibly();
         writer.execute(() -> {
             try {
                 boolean ok = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-                        ? saveToMediaStore(bitmap, folder, name)
+                        ? saveToMediaStore(bitmap, folder, name, claimed)
                         : saveToFile(bitmap, folder, name);
                 if (!ok) Crawler.status(context.getString(R.string.status_save_failed));
-                if (textContent != null && !textContent.isEmpty()) saveText(folder, base + ".txt", textContent);
+                if (textContent != null && !textContent.isEmpty()) saveText(folder, textName, textContent);
             } finally {
                 bitmap.recycle();
                 queueSlots.release();
@@ -167,7 +185,7 @@ final class ScreenshotStore {
         queueSlots.acquireUninterruptibly();
         writer.execute(() -> {
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) saveToMediaStore(bitmap, folder, name);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) saveToMediaStore(bitmap, folder, name, null);
                 else saveToFile(bitmap, folder, name);
             } finally {
                 bitmap.recycle();
@@ -392,16 +410,52 @@ final class ScreenshotStore {
     /** Finishes what's queued, then releases the thread. */
     void close() { writer.shutdown(); }
 
-    private boolean saveToMediaStore(Bitmap bitmap, String folder, String name) {
+    /**
+     * Inserts a pending image entry under exactly this name. Returns its uri, {@link Uri#EMPTY}
+     * if the name is taken, or null if MediaStore refused (the write then tries again on its own).
+     */
+    private Uri reserve(String folder, String name) {
         ContentResolver resolver = context.getContentResolver();
+        try {
+            // Android settles a name clash when the file is created, which for a pending entry is
+            // only when it is published. So create it published, check its name, then hide it
+            // again (pending) until the image is written.
+            ContentValues values = imageValues(folder, name);
+            values.put(MediaStore.Images.Media.IS_PENDING, 0);
+            Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) return null;
+            String actual = null;
+            try (android.database.Cursor c = resolver.query(uri,
+                    new String[]{MediaStore.Images.Media.DISPLAY_NAME}, null, null, null)) {
+                if (c != null && c.moveToFirst()) actual = c.getString(0);
+            }
+            if (actual != null && !actual.equals(name)) {
+                resolver.delete(uri, null, null);
+                return Uri.EMPTY;
+            }
+            ContentValues pending = new ContentValues();
+            pending.put(MediaStore.Images.Media.IS_PENDING, 1);
+            resolver.update(uri, pending, null, null);
+            return uri;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private ContentValues imageValues(String folder, String name) {
         ContentValues values = new ContentValues();
         values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
         values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
         values.put(MediaStore.Images.Media.RELATIVE_PATH,
                 Environment.DIRECTORY_PICTURES + "/" + ROOT + "/" + appFolder + "/" + folder);
         values.put(MediaStore.Images.Media.IS_PENDING, 1);
+        return values;
+    }
 
-        Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+    private boolean saveToMediaStore(Bitmap bitmap, String folder, String name, Uri reserved) {
+        ContentResolver resolver = context.getContentResolver();
+        Uri uri = reserved != null ? reserved
+                : resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, imageValues(folder, name));
         if (uri == null) return false;
         try (OutputStream out = resolver.openOutputStream(uri)) {
             if (out == null || !bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
@@ -412,7 +466,7 @@ final class ScreenshotStore {
             resolver.delete(uri, null, null);
             return false;
         }
-        values.clear();
+        ContentValues values = new ContentValues();
         values.put(MediaStore.Images.Media.IS_PENDING, 0);
         resolver.update(uri, values, null, null);
         savedUris.add(uri);
