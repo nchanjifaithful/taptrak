@@ -3,6 +3,34 @@
 Each release's notes are built from the newest section below, followed by the
 commits in that build. Add a section here when a change is worth describing.
 
+## 3.5
+
+- **A map of the whole app in the report.** The report opens with a tree of every screen,
+  from the first on the left to the deepest on the right, each line labelled by the tap that
+  leads on. Fold branches, search by name, switch to thumbnails, and tap a screen to see the
+  path to it and where it goes.
+- **Numbered tap targets.** An enlarged screenshot in the report marks everything TapTrak
+  found to tap, with a key saying what each one opened.
+- **`map.json`.** The app's structure, screens and tap targets in a file other tools can read.
+- **Deeper exploration.** Pages are scrolled to their end on every visit instead of twice a
+  run, a scrolled page is no longer filed as a new screen, the tallest list is scrolled rather
+  than the first carousel, and a run gives up later on screens that are hard to reach.
+- **No more screenshots caught mid-transition.** A screen counts as still only when two
+  frames match pixel for pixel, and a slow fade or blur gets several more seconds to finish.
+  Before, a transition longer than about ¾ of a second could be saved halfway. A screen that
+  never stops moving is marked **Still moving** in the report.
+- **Whole app, no limit.** An option to drop the screenshot limit and explore until every
+  reachable screen is captured, reopening the app up to 1000 times to get there.
+- **Full-length screenshots.** Pages that scroll are also saved whole, as one tall image.
+- **Smarter form filling.** Fields get an email, phone number, amount, name, address or date
+  that suits them, instead of "test" everywhere, so forms that check their input let the run
+  through. Password, PIN, one-time-code and card fields are left alone.
+- **Continue a stopped run, or start from a screen.** A stopped or interrupted run can carry
+  on where it left off. Or open the screen you care about and explore only what's below it.
+- **Transition clips.** Optionally, each tap that opens a new screen is saved as a short video.
+- **Share a run as PDF or ZIP.** The PDF has a page per screen with its tap targets marked;
+  the ZIP holds everything the run produced.
+
 ## 3.4
 
 - **A report for every run.** When a run ends, TapTrak saves an HTML report in

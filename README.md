@@ -16,6 +16,11 @@ Everything is in the phone's gallery and file manager:
 Pictures/TapTrak/<App name>/<Folder>/<Subfolder>/001_<Screen title>.jpg
 ```
 
+Pages that scroll are also saved whole, as one tall image next to their screenshot:
+`001_<Screen title> (full page).jpg`. With **Record transition clips** on, each tap that
+opens a new screen is also saved as a short video beside that screen's screenshot:
+`001_<Screen title> (clip).mp4`. Both are set in **Options** on TapTrak's main screen.
+
 Folders follow the path taken through the app: `Home` for the app's main screen (the first
 one with a bottom tab bar), one folder per tab inside it, and a subfolder for each screen
 opened from there. When the app opens on something else first, such as onboarding or a
@@ -34,12 +39,20 @@ A new run in the same folders continues the numbering, so earlier runs' files ar
 
 ## The report
 
-When a run ends, TapTrak writes a report to `Download/TapTrak/<App name> report <date>.html`
+When a run ends, TapTrak writes a report to `Download/TapTrak/<App name> <date> report.html`
 and adds **Open report** to its main screen. It's a single page that opens in any browser
 and can be shared as one file, since the thumbnails are inside it:
 
 - **Totals:** screens found, screenshots saved, how many need a look, and how many have no
   screenshot.
+- **Flow map:** the whole app as a tree, from the first screen on the left to the deepest on
+  the right, with each line labelled by the tap that opens the next screen. Tap a screen to
+  see the path to it and where it leads; ± folds a branch away. Search finds a screen by name,
+  **Thumbnails** shows the map as screenshots, and it pans and zooms with the mouse, a pinch
+  or the buttons.
+- **Tap targets:** an enlarged screenshot shows a numbered box on everything TapTrak found to
+  tap, and a key saying what each one opened, whether it changed the screen in place, or
+  that it wasn't tried.
 - **Needs a look:** screenshots that may not show the screen as a user would see it, each
   with the reason in plain words and the taps that lead to it.
 - **All screens:** the app's structure as a tree, with a thumbnail of each screen (tap to
@@ -49,8 +62,24 @@ and can be shared as one file, since the thumbnails are inside it:
 
 A screen is flagged when its screenshot came out **Blank** (a single colour: the screen hadn't
 drawn yet, or the app blocks screenshots of it), was taken **Offline**, shows a **Load error**
-such as "Couldn't connect", was **Still loading** after 15 seconds, or has **No text** on it.
+such as "Couldn't connect", was **Still loading** after 15 seconds, was **Still moving** (an
+animation or video that never stopped, so the shot may be caught mid-change), or has **No
+text** on it.
 Screens that looked identical to the previous screenshot are listed as **Same as another**.
+
+Beside the report, `<App name> <date> map.json` holds the same structure for other tools: every
+screen with its folder, screenshot, outcome and parent, and every tap target with its position
+on the screenshot and the screen it leads to.
+
+### Sharing a run
+
+After a run, **Share as PDF** and **Share as ZIP** on TapTrak's main screen write the run to
+`Download/TapTrak/` and open the share sheet:
+
+- **PDF:** a cover page with the totals and a contents list of every screen, then one page per
+  screen with its screenshot, the numbered tap targets drawn on it, and the key.
+- **ZIP:** the report, `map.json`, `App map.txt`, and the run's screenshots, full-length
+  images, clips and text files, in their folders.
 
 ## Screens that load from the internet
 
@@ -67,14 +96,16 @@ Screens that looked identical to the previous screenshot are listed as **Same as
 
 | Behaviour | How it works |
 |---|---|
-| **Order** | It builds a map of screens. On each screen it tries untried elements in priority order and scrolls up to twice. Then it heads for the nearest unfinished screen along taps it already knows, from wherever it is. When no known taps lead there it presses Back, and then reopens the app and routes from wherever the app opens. |
-| **Screenshots** | One per distinct screen: its layout and title. Each is taken once the screen has stopped moving, confirmed by two still frames. |
+| **Order** | It builds a map of screens. On each screen it tries untried elements in priority order, and scrolls on to the end of the page whenever there's more to try below. Then it heads for the nearest unfinished screen along taps it already knows, from wherever it is. When no known taps lead there it presses Back, and then reopens the app and routes from wherever the app opens. |
+| **Screenshots** | One per distinct screen: its layout and title. Each is taken once the screen has stopped moving: two frames 160 ms apart must match pixel for pixel, so a fade, blur or slide between screens isn't captured halfway. A screen still changing after several seconds is captured as it is and marked in the report. A page scrolled further down counts as the same screen. |
+| **Full-length screenshots** | A page that scrolls is scrolled to its end, and the steps are joined where they overlap. Bars that stay put, such as a title bar or the system's gesture bar, appear once. Very long pages stop at 14,000 pixels. |
 | **Skipped** | Further list rows once ten pages from that list share a layout, or once a row opens the same page another row of that list opened. Also skipped: elements that lead to fully explored screens, and blank or protected windows. |
 | **Screen text** | Each screenshot gets a matching `.txt` of the text on that screen. |
 | **Speed** | It waits for each screen to settle before capturing or tapping, and saves in the background. |
 | **Screens with little to tap** | Games, web and video content, and screens that show almost no text, are also tapped on a grid of points. |
 | **Flutter and Compose apps** | Screens are told apart by their title and the controls they offer, since these apps expose no view ids. A row of tappable items along the bottom counts as tabs. |
-| **Whole app** | The run ends when no reachable screen is unfinished, the screenshot limit is reached, or the app has been reopened 80 times. |
+| **Whole app** | The run ends when no reachable screen is unfinished, the screenshot limit is reached, or the app has been reopened 250 times. With **Whole app, no limit** there is no screenshot limit and the app may be reopened 1000 times. |
+| **Forms** | Text fields get a value that suits them, from their type, hint, label and id: an email address, a phone number in the format the hint shows, an amount, a name, an address, a date or a URL. Password, PIN, one-time-code and card fields are left empty. |
 | **Never tapped** | Anything that logs out or deletes, a button labelled exactly Pay, Buy, Send, Confirm, Place order, Subscribe, Checkout, Call, Block or Reset, and language choices such as English or Français, which would switch the app's language and capture it all again. |
 
 Because it presses switches and tries every element, run it on a test account: it can
@@ -151,8 +182,19 @@ variables in `build-standalone.sh` at them, and run it. Produces `TapTrak.apk`.
 
 1. Install the APK and open it.
 2. Accept the setup items.
-3. Choose an app and type the maximum number of screenshots.
+3. Choose an app and type the maximum number of screenshots, or turn on
+   **Whole app, no limit** to keep going until every screen TapTrak can reach is captured.
+   On a large app that can take hours.
 4. Tap **Start capture**. TapTrak returns with a summary when the run ends.
+
+Two more ways to start:
+
+- **Continue last run** appears when a run was stopped, or ended before it finished. It
+  picks up with the screens already found and goes on to the ones not yet explored. The run's
+  progress is saved after each screenshot, so even a run cut short by a crash can continue.
+- **Start from a screen** opens the app and waits. Go to the screen you want to start from,
+  then tap ▶: TapTrak explores everything reachable from there, without reopening the app,
+  and stops when Back leads above that screen.
 
 > Use this only on apps you own or have permission to test. Driving or capturing
 > someone else's app or account without authorisation may be unlawful.
