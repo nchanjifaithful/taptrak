@@ -274,6 +274,7 @@ final class ScreenshotStore {
                 writeDownload(base + " map.json", report.toJson().getBytes(StandardCharsets.UTF_8),
                         "application/json");
                 Crawler.lastReport = report;
+                History.save(context, report);
                 if (uri != null) {
                     Crawler.lastReportUri = uri;
                     Crawler.lastReportPath = Environment.DIRECTORY_DOWNLOADS + "/" + ROOT + "/" + name;

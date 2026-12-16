@@ -12,8 +12,10 @@ import java.io.IOException;
 import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * A run's report: one HTML page listing every screen found, in the app's structure, with a
@@ -199,6 +201,9 @@ final class RunReport {
             root.put("package", appPackage);
             root.put("startedAt", iso(startedAt));
             root.put("endedAt", iso(endedAt));
+            root.put("startedAtMs", startedAt);
+            root.put("endedAtMs", endedAt);
+            root.put("permissionsGranted", permissionsGranted);
             root.put("ended", endReason);
             root.put("screenshotsFolder", picturesPath);
             JSONArray screens = new JSONArray();
@@ -314,6 +319,91 @@ final class RunReport {
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < n; i++) b.append(s);
         return b.toString();
+    }
+
+    /** Whether a saved outcome name ("load_error") is one the report asks you to look at. */
+    static boolean needsLook(String outcome) {
+        try {
+            return Outcome.valueOf(outcome.toUpperCase(Locale.ROOT)).needsLook();
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    /** A run read back from its map.json, as saved in the history. */
+    static RunReport fromJson(JSONObject o) throws JSONException {
+        RunReport r = new RunReport();
+        r.appLabel = o.optString("app", "App");
+        r.appPackage = o.optString("package");
+        r.endReason = o.optString("ended");
+        r.picturesPath = o.optString("screenshotsFolder");
+        r.startedAt = o.optLong("startedAtMs");
+        r.endedAt = o.optLong("endedAtMs");
+        r.permissionsGranted = o.optInt("permissionsGranted");
+        JSONArray screens = o.getJSONArray("screens");
+        Map<Integer, Entry> byId = new HashMap<>();
+        for (int i = 0; i < screens.length(); i++) {
+            JSONObject s = screens.getJSONObject(i);
+            Entry e = new Entry();
+            e.id = s.getInt("id");
+            e.title = s.optString("title");
+            e.parent = s.isNull("parent") ? -1 : s.getInt("parent");
+            e.via = s.isNull("openedWith") ? null : s.optString("openedWith");
+            e.depth = s.optInt("depth");
+            e.folder = s.optString("folder");
+            if (!s.isNull("screenshot")) e.shot = afterSlash(s.getString("screenshot"));
+            if (s.has("fullPage")) e.fullShot = afterSlash(s.getString("fullPage"));
+            if (s.has("clip")) e.clip = afterSlash(s.getString("clip"));
+            try {
+                e.outcome = Outcome.valueOf(s.optString("outcome", "saved").toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException ex) {
+                e.outcome = Outcome.SAVED;
+            }
+            e.shotWidth = s.optInt("width");
+            e.shotHeight = s.optInt("height");
+            JSONArray els = s.optJSONArray("elements");
+            for (int k = 0; els != null && k < els.length(); k++) {
+                JSONObject j = els.getJSONObject(k);
+                Element el = new Element();
+                el.label = j.optString("label");
+                el.kind = j.optString("kind");
+                JSONArray b = j.getJSONArray("bounds");
+                el.bounds = new int[]{b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3)};
+                el.target = j.optInt("leadsTo", -1);
+                el.targetTitle = j.optString("leadsToTitle", null);
+                el.inPlace = j.optBoolean("changesInPlace");
+                el.tried = j.optBoolean("tried", el.target >= 0 || el.inPlace);
+                e.elements.add(el);
+            }
+            JSONArray links = s.optJSONArray("alsoLeadsTo");
+            r.entries.add(e);
+            byId.put(e.id, e);
+            if (links != null) {
+                for (int k = 0; k < links.length(); k++) {
+                    JSONObject l = links.getJSONObject(k);
+                    e.links.add(new String[]{l.optString("label"), String.valueOf(l.getInt("to")), null});
+                }
+            }
+        }
+        // The way to each screen, and the titles links point at.
+        for (Entry e : r.entries) {
+            List<String> up = new ArrayList<>();
+            Entry p = byId.get(e.parent);
+            for (int guard = 0; p != null && guard < 100; guard++) {
+                up.add(0, p.title);
+                p = byId.get(p.parent);
+            }
+            e.path.addAll(up);
+            for (String[] l : e.links) {
+                Entry t = byId.get(Integer.parseInt(l[1]));
+                l[2] = t == null ? "" : t.title;
+            }
+        }
+        return r;
+    }
+
+    private static String afterSlash(String path) {
+        return path.substring(path.lastIndexOf('/') + 1);
     }
 
     private static String iso(long millis) {
