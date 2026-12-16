@@ -67,6 +67,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     public static volatile CrawlerAccessibilityService instance;
 
     private static final String SYSTEM_UI = "com.android.systemui";
+    private static final String ANDROID = "android";
     private static final String FOLDER_HOME = "Home";
     /** The first screen, when it isn't the app's tabbed main screen (onboarding, a splash). */
     private static final String FOLDER_START = "Start";
@@ -140,6 +141,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private static final long EMPTY_LOOK_DELAY = 1000;
     private static final int MAX_SPLASH_WAITS = 10;
     private static final int MAX_FOREIGN_BACKS = 4;
+    /** How long a launched app may take to appear before it counts as gone. */
+    private static final long LAUNCH_GRACE = 6000;
     private static final int MAX_RELAUNCHES = 250;
     private static final int MAX_RELAUNCHES_NO_LIMIT = 1000;
     private static final int MAX_FRONTIER_TRIES = 6;  // give up on an unreachable frontier node
@@ -254,6 +257,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private long[] lastCapturedImage;
     private int steps;
     private int relaunches;
+    /** When the target was last launched, to give it time to show before calling it lost. */
+    private long launchedAt;
     private int foreignBacks;
     private long loadingSince;
     /** The screen being visited, and how far down it has been scrolled on this visit. */
@@ -432,7 +437,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         }
         Crawler.state = Crawler.State.RUNNING;
         if (resume) nav = Nav.RELAUNCHED;
-        if (launchTarget()) {
+        if (launchTarget(true)) {
             Crawler.status(getString(R.string.status_exploring));
             engine.postDelayed(stepRunnable, FIRST_STEP_DELAY);
         } else {
@@ -440,11 +445,19 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         }
     }
 
-    private boolean launchTarget() {
+    private boolean launchTarget() { return launchTarget(false); }
+
+    /** {@code fromStart} reopens the app at its start screen; otherwise it comes back as it was. */
+    private boolean launchTarget(boolean fromStart) {
         Intent launch = getPackageManager().getLaunchIntentForPackage(Crawler.targetPackage);
         if (launch == null) return false;
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        // A run opens the app at its start, not on whatever screen it was last left, since an
+        // earlier run or the user may have left it deep inside. Relaunches bring it back as it
+        // was: restarting an app that is slow to start would only make it slower.
+        if (fromStart) launch.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(launch);
+        launchedAt = SystemClock.uptimeMillis();
         return true;
     }
 
@@ -505,7 +518,11 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             } else if ((isExternalAuth(pkg) && looksLikeSignIn(root)) || pkg.equals(SYSTEM_UI)) {
                 enterAuthWait(null);
             } else if (pkg.equals(launcherPkg) || pkg.isEmpty()) {
-                if (seenTarget) onLost(); else reschedule(LOADING_POLL_DELAY);
+                // A relaunched app may take a few seconds to show; don't relaunch it again sooner.
+                boolean starting = SystemClock.uptimeMillis() - launchedAt < LAUNCH_GRACE;
+                if (seenTarget && !starting) onLost(); else reschedule(LOADING_POLL_DELAY);
+            } else if (pkg.equals(ANDROID) && isNotResponding(root)) {
+                waitForApp(root);
             } else if (!pkg.equals(Crawler.targetPackage)) {
                 onForeign();
             } else {
@@ -1223,6 +1240,19 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             if (ACCOUNT_PROMPT.matcher(line.toLowerCase(java.util.Locale.ROOT)).find()) return true;
         }
         return false;
+    }
+
+    /** Android's "isn't responding" dialog, found by its button ids so any language works. */
+    private static boolean isNotResponding(AccessibilityNodeInfo root) {
+        return !root.findAccessibilityNodeInfosByViewId(ANDROID + ":id/aerr_wait").isEmpty();
+    }
+
+    /** The app is busy, often from being opened again and again: give it time, don't close it. */
+    private void waitForApp(AccessibilityNodeInfo root) {
+        List<AccessibilityNodeInfo> wait = root.findAccessibilityNodeInfosByViewId(ANDROID + ":id/aerr_wait");
+        if (!wait.isEmpty()) wait.get(0).performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        launchedAt = SystemClock.uptimeMillis();
+        reschedule(LOADING_POLL_DELAY);
     }
 
     private static boolean isBiometricPrompt(AccessibilityNodeInfo root) {
