@@ -135,6 +135,9 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     /** Route taps in a row without new work before the target counts as unreachable. */
     private static final int MAX_ROUTE_TAPS = 40;
     private static final int MAX_STALE_EDGES = 8;
+    /** Looks at a screen with nothing to tap before it counts as done, a second apart. */
+    private static final int EMPTY_LOOKS = 2;
+    private static final long EMPTY_LOOK_DELAY = 1000;
     private static final int MAX_SPLASH_WAITS = 10;
     private static final int MAX_FOREIGN_BACKS = 4;
     private static final int MAX_RELAUNCHES = 250;
@@ -184,6 +187,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         /** Elements in lists, which stop counting once one row stands in for the list. */
         final Set<String> listActions = new HashSet<>();
         int gridTaps;
+        /** Times this screen was found with nothing to tap, waiting for its content to load. */
+        int emptyLooks;
         int captureFails;
         int frontierTries;
         // For the report.
@@ -807,6 +812,14 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         if (opaque && a.candidates.size() < SPARSE_ELEMENTS && node.gridTaps < GRID_COLUMNS * GRID_ROWS) {
             gridTap(node);
             reschedule(STEP_DELAY);
+            return;
+        }
+
+        // Nothing to tap may only mean the content hasn't arrived yet, like a list that loads
+        // after its page opens: look again before calling the screen done.
+        if (a.candidates.isEmpty() && node.emptyLooks < EMPTY_LOOKS) {
+            node.emptyLooks++;
+            reschedule(EMPTY_LOOK_DELAY);
             return;
         }
 
