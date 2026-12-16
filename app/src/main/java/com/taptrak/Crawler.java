@@ -45,6 +45,8 @@ public final class Crawler {
     /** The last run's report, once written. */
     public static volatile Uri lastReportUri;
     public static volatile String lastReportPath;
+    /** The last run's report data, for exports. */
+    public static volatile RunReport lastReport;
 
     private static final CopyOnWriteArrayList<Listener> LISTENERS = new CopyOnWriteArrayList<>();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());

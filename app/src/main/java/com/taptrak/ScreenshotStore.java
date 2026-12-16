@@ -273,6 +273,7 @@ final class ScreenshotStore {
                 Uri uri = writeDownload(name, html, "text/html");
                 writeDownload(base + " map.json", report.toJson().getBytes(StandardCharsets.UTF_8),
                         "application/json");
+                Crawler.lastReport = report;
                 if (uri != null) {
                     Crawler.lastReportUri = uri;
                     Crawler.lastReportPath = Environment.DIRECTORY_DOWNLOADS + "/" + ROOT + "/" + name;
@@ -443,7 +444,7 @@ final class ScreenshotStore {
         return out.toString();
     }
 
-    private static String safeName(String raw, String fallback) {
+    static String safeName(String raw, String fallback) {
         String s = raw == null ? "" : raw.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " ")
                 .replaceAll("\\s+", " ").trim();
         while (s.startsWith(".")) s = s.substring(1).trim();

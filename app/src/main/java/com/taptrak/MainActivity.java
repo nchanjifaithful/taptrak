@@ -101,6 +101,8 @@ public class MainActivity extends Activity implements Crawler.Listener {
         });
         findViewById(R.id.resultOpen).setOnClickListener(v -> openLastShot());
         findViewById(R.id.resultReport).setOnClickListener(v -> openReport());
+        findViewById(R.id.exportPdf).setOnClickListener(v -> export(true));
+        findViewById(R.id.exportZip).setOnClickListener(v -> export(false));
         startButton.setOnClickListener(v -> onPrimaryAction());
 
         limitInput.setText(String.valueOf(prefs.getInt(KEY_LIMIT, LIMIT_DEFAULT)));
@@ -177,6 +179,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
                     : ScreenshotStore.displayPath(Crawler.targetLabel) + "\n"
                             + getString(R.string.result_report_path, report));
             findViewById(R.id.resultReport).setVisibility(Crawler.lastReportUri != null ? View.VISIBLE : View.GONE);
+            findViewById(R.id.resultExport).setVisibility(Crawler.lastReport != null ? View.VISIBLE : View.GONE);
             findViewById(R.id.resultOpen).setVisibility(Crawler.lastShotUri != null ? View.VISIBLE : View.GONE);
         }
     }
@@ -310,6 +313,52 @@ public class MainActivity extends Activity implements Crawler.Listener {
             Toast.makeText(this, getString(R.string.no_browser, Crawler.lastReportPath), Toast.LENGTH_LONG).show();
         }
     }
+
+    /** Writes the last run as a PDF or ZIP in Download/TapTrak/, then offers to share it. */
+    private void export(boolean pdf) {
+        RunReport report = Crawler.lastReport;
+        if (report == null || exporting) return;
+        exporting = true;
+        String kind = pdf ? "PDF" : "ZIP";
+        Toast.makeText(this, getString(R.string.export_working, kind), Toast.LENGTH_SHORT).show();
+        Context app = getApplicationContext();
+        new Thread(() -> {
+            RunExport.Result result;
+            try {
+                RunExport export = new RunExport(app, report);
+                result = pdf ? export.pdf() : export.zip();
+            } catch (java.io.IOException | RuntimeException | OutOfMemoryError e) {
+                result = null;
+            }
+            RunExport.Result done = result;
+            runOnUiThread(() -> {
+                exporting = false;
+                if (done == null) {
+                    Toast.makeText(this, getString(R.string.export_failed, kind), Toast.LENGTH_LONG).show();
+                    return;
+                }
+                Toast.makeText(this, getString(R.string.export_saved, done.path), Toast.LENGTH_LONG).show();
+                Intent send = new Intent(Intent.ACTION_SEND)
+                        .setType(done.mime)
+                        .putExtra(Intent.EXTRA_STREAM, done.uri)
+                        .putExtra(Intent.EXTRA_TITLE, done.name)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                // The share sheet and the app chosen both need to read the file.
+                android.content.ClipData clip = android.content.ClipData.newUri(getContentResolver(), done.name, done.uri);
+                send.setClipData(clip);
+                Intent chooser = Intent.createChooser(send, null)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                chooser.setClipData(clip);
+                try {
+                    startActivity(chooser);
+                } catch (ActivityNotFoundException ignored) {
+                    // Saved in Downloads all the same.
+                }
+            });
+        }, "export").start();
+    }
+
+    private boolean exporting;
 
     private void openLastShot() {
         Uri uri = Crawler.lastShotUri;

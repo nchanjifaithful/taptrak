@@ -83,6 +83,27 @@
                     android:fontFamily="sans-serif-medium"
                     android:visibility="gone" />
 
+                <LinearLayout
+                    android:id="@+id/resultExport"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/exportPdf"
+                        style="@style/TextAction"
+                        android:paddingStart="0dp"
+                        android:text="@string/export_pdf" />
+
+                    <TextView
+                        android:id="@+id/exportZip"
+                        style="@style/TextAction"
+                        android:layout_marginStart="12dp"
+                        android:paddingStart="0dp"
+                        android:text="@string/export_zip" />
+                </LinearLayout>
+
                 <TextView
                     android:id="@+id/resultOpen"
                     android:layout_width="wrap_content"
