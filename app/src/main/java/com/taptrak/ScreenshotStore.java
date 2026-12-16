@@ -122,8 +122,6 @@ final class ScreenshotStore {
         return Environment.DIRECTORY_PICTURES + "/" + ROOT + "/" + safeName(appLabel, "App");
     }
 
-    int folderCount() { return perFolder.size(); }
-
     /** Queues the bitmap for writing, and recycles it afterwards. */
     String save(Bitmap bitmap, String folderPath, String screenTitle) {
         return save(bitmap, folderPath, screenTitle, null);

@@ -1374,9 +1374,16 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         store.saveMap(appMap());
         Crawler.shotCount++;
         saveRun();
-        Crawler.folderCount = store.folderCount();
+        Crawler.folderCount = shotFolders();
         Crawler.status(getString(R.string.status_saved, node.folder));
         return true;
+    }
+
+    /** Folders holding a screenshot of this run, a continued run's earlier part included. */
+    private int shotFolders() {
+        java.util.Set<String> folders = new java.util.HashSet<>();
+        for (Node n : nodes.values()) if (n.shot != null) folders.add(n.folder);
+        return folders.size();
     }
 
     private static void recordElements(Node node, ScreenAnalyzer.Result a, Bitmap bitmap) {
