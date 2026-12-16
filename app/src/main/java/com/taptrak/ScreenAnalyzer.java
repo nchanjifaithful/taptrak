@@ -99,6 +99,8 @@ final class ScreenAnalyzer {
         String label;
         int priority;
         int top;
+        /** Where it is on screen, for the report's annotations. */
+        Rect bounds;
         boolean editable;
         boolean nav;
         boolean bottomBar;
@@ -371,6 +373,7 @@ final class ScreenAnalyzer {
         c.selected = nav && (node.isSelected() || node.isChecked());
         c.listItem = inList && !nav;
         c.top = r.top;
+        c.bounds = new Rect(r);
         if (!inList && !nav && !editable && !label.isEmpty() && label.length() <= MAX_TEXT_TOKEN) {
             controls.add(DIGITS.matcher(label).replaceAll("#"));
         }

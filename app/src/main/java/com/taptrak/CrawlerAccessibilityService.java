@@ -161,6 +161,16 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         String note;                          // the message behind the outcome, if any
         String sameAs;                        // for a duplicate, the screen it looked like
         String thumb;                         // its thumbnail's file name in the report cache
+        final List<Shown> shown = new ArrayList<>(); // its tappable elements, as captured
+        int shotWidth, shotHeight;
+    }
+
+    /** A tappable element on a captured screen, and where it was. */
+    private static final class Shown {
+        String signature;
+        String label;
+        String kind;
+        Rect bounds;
     }
 
     private static final class Action {
@@ -1064,6 +1074,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         lastShotKey = node.key;
         node.captureFails = 0;
         judge(node, a);
+        recordElements(node, a, bitmap);
         node.thumb = store.saveThumb(bitmap, node.order);
         node.shot = store.save(bitmap, node.folder, firstNonEmpty(a.title, node.title, FOLDER_DEFAULT),
                 TextUtils.join("\n", a.text));
@@ -1072,6 +1083,24 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         Crawler.folderCount = store.folderCount();
         Crawler.status(getString(R.string.status_saved, node.folder));
         return true;
+    }
+
+    private static void recordElements(Node node, ScreenAnalyzer.Result a, Bitmap bitmap) {
+        node.shotWidth = bitmap.getWidth();
+        node.shotHeight = bitmap.getHeight();
+        node.shown.clear();
+        for (ScreenAnalyzer.Candidate c : a.candidates) {
+            if (c.bounds == null) continue;
+            Shown s = new Shown();
+            s.signature = c.signature;
+            s.label = c.label;
+            s.kind = c.editable ? "field" : c.nav ? "tab" : c.listItem ? "row" : "button";
+            s.bounds = new Rect(c.bounds);
+            node.shown.add(s);
+        }
+        // Reading order: top to bottom, then left to right.
+        node.shown.sort((x, y) -> x.bounds.top != y.bounds.top
+                ? x.bounds.top - y.bounds.top : x.bounds.left - y.bounds.left);
     }
 
     /** Stops retrying a window that can't be captured after a few tries, and says why. */
@@ -1216,6 +1245,21 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         e.note = n.note;
         e.sameAs = n.sameAs;
         e.auth = n.auth;
+        e.shotWidth = n.shotWidth;
+        e.shotHeight = n.shotHeight;
+        for (Shown s : n.shown) {
+            RunReport.Element el = new RunReport.Element();
+            el.label = s.label;
+            el.kind = s.kind;
+            el.bounds = new int[]{s.bounds.left, s.bounds.top, s.bounds.right, s.bounds.bottom};
+            el.tried = n.tried.contains(s.signature);
+            String target = n.edges.get(s.signature);
+            Node t = target == null ? null : nodes.get(target);
+            if (t == n) el.inPlace = true;
+            else if (t != null) { el.target = t.order; el.targetTitle = t.title; }
+            e.elements.add(el);
+        }
+        if (n.parentKey != null && nodes.containsKey(n.parentKey)) e.parent = nodes.get(n.parentKey).order;
         List<Node> kids = children.get(n.key);
         Set<String> childKeys = new HashSet<>();
         if (kids != null) for (Node k : kids) childKeys.add(k.key);

@@ -185,11 +185,11 @@ final class ScreenshotStore {
         writer.execute(() -> {
             try {
                 byte[] html = report.toHtml(thumbDir).getBytes(StandardCharsets.UTF_8);
-                String name = safeName(report.appLabel, "App") + " report "
-                        + new java.text.SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.US)
-                                .format(new java.util.Date(report.endedAt)) + ".html";
-                Uri uri = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-                        ? reportToMediaStore(name, html) : reportToFile(name, html);
+                String base = reportBase(report);
+                String name = base + " report.html";
+                Uri uri = writeDownload(name, html, "text/html");
+                writeDownload(base + " map.json", report.toJson().getBytes(StandardCharsets.UTF_8),
+                        "application/json");
                 if (uri != null) {
                     Crawler.lastReportUri = uri;
                     Crawler.lastReportPath = Environment.DIRECTORY_DOWNLOADS + "/" + ROOT + "/" + name;
@@ -200,11 +200,25 @@ final class ScreenshotStore {
         });
     }
 
-    private Uri reportToMediaStore(String name, byte[] html) {
+    /** The start of every file name a run writes to Download/TapTrak/: "<App> <date and time>". */
+    static String reportBase(RunReport report) {
+        return safeName(report.appLabel, "App") + " "
+                + new java.text.SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.US)
+                        .format(new java.util.Date(report.endedAt));
+    }
+
+    /** Writes a file to Download/TapTrak/ and returns a content URI another app can open. */
+    Uri writeDownload(String name, byte[] bytes, String mime) {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                ? downloadToMediaStore(context, name, bytes, mime) : downloadToFile(context, name, bytes, mime);
+    }
+
+    @android.annotation.TargetApi(29)
+    static Uri downloadToMediaStore(Context context, String name, byte[] html, String mime) {
         ContentResolver resolver = context.getContentResolver();
         ContentValues values = new ContentValues();
         values.put(MediaStore.Downloads.DISPLAY_NAME, name);
-        values.put(MediaStore.Downloads.MIME_TYPE, "text/html");
+        values.put(MediaStore.Downloads.MIME_TYPE, mime);
         values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + ROOT);
         Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
         if (uri == null) return null;
@@ -218,7 +232,7 @@ final class ScreenshotStore {
         return uri;
     }
 
-    private Uri reportToFile(String name, byte[] html) {
+    static Uri downloadToFile(Context context, String name, byte[] html, String mime) {
         File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), ROOT);
         if (!dir.isDirectory() && !dir.mkdirs()) return null;
         File file = new File(dir, name);
@@ -229,7 +243,7 @@ final class ScreenshotStore {
         }
         final Uri[] scanned = new Uri[1];
         java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-        MediaScannerConnection.scanFile(context, new String[]{file.getPath()}, new String[]{"text/html"},
+        MediaScannerConnection.scanFile(context, new String[]{file.getPath()}, new String[]{mime},
                 (path, uri) -> { scanned[0] = uri; done.countDown(); });
         try { done.await(5, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
         return scanned[0];
