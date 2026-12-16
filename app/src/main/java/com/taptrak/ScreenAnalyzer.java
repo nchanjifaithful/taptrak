@@ -121,6 +121,8 @@ final class ScreenAnalyzer {
         String title = "";
         final List<Candidate> candidates = new ArrayList<>();
         AccessibilityNodeInfo scrollable;
+        /** Where the scrolling area is on screen. */
+        Rect scrollBounds;
         boolean auth;
         boolean loading;
         /** The screen says it couldn't load something, usually for want of a connection. */
@@ -142,6 +144,7 @@ final class ScreenAnalyzer {
     private boolean hasPassword, hasCredentialField, hasCodeField, hasAuthAction, hasProvider;
     private boolean hasProgress;
     private boolean hasLoadingText;
+    private int scrollHeight;
 
     private ScreenAnalyzer(int screenHeight) { this.screenHeight = screenHeight; }
 
@@ -198,7 +201,16 @@ final class ScreenAnalyzer {
         result.structure.add(id.isEmpty() ? cls : cls + "#" + id);
         if (cls.contains("ProgressBar") && node.getRangeInfo() == null) hasProgress = true;
         if (DRAWN.matcher(cls).find()) result.drawnContent = true;
-        if (scrollable && result.scrollable == null) result.scrollable = node;
+        if (scrollable) {
+            // The page itself, not a banner carousel or chip row: the tallest scrolling area.
+            Rect sr = new Rect();
+            node.getBoundsInScreen(sr);
+            if (sr.height() > scrollHeight && sr.height() > sr.width() / 3) {
+                scrollHeight = sr.height();
+                result.scrollable = node;
+                result.scrollBounds = sr;
+            }
+        }
 
         String text = editable ? "" : trimmed(node.getText());
         String desc = trimmed(node.getContentDescription());

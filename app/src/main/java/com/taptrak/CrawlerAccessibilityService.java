@@ -97,7 +97,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
 
     // Exploration bounds.
     private static final int MAX_STEPS = 1000000;
-    private static final int MAX_SCROLLS_PER_NODE = 2;
+    /** Scrolls on one visit to a screen, looking for elements further down. */
+    private static final int MAX_SCROLLS_PER_VISIT = 30;
     private static final int MAX_TAPS_PER_NODE = 400;
     /** Distinct same-layout pages a list's rows may open before the rest count as the same page. */
     private static final int MAX_SAME_TEMPLATE_PAGES = 10;
@@ -107,8 +108,8 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private static final int MAX_STALE_EDGES = 8;
     private static final int MAX_SPLASH_WAITS = 10;
     private static final int MAX_FOREIGN_BACKS = 4;
-    private static final int MAX_RELAUNCHES = 80;
-    private static final int MAX_FRONTIER_TRIES = 4;  // give up on an unreachable frontier node
+    private static final int MAX_RELAUNCHES = 250;
+    private static final int MAX_FRONTIER_TRIES = 6;  // give up on an unreachable frontier node
     private static final int CLEAR_POLLS_TO_RESUME = 2;
     /** Polls a hidden window must stay in front before it counts as a system prompt. */
     private static final int HIDDEN_POLLS_TO_WAIT = 4;
@@ -146,7 +147,10 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         final Map<String, Integer> listTemplateCounts = new HashMap<>(); // layout -> pages opened from rows
         final Map<String, String> listTemplateNodes = new HashMap<>();   // layout -> first such page
         int taps;
-        int scrolls;
+        /** Scrolled to the bottom at least once, so every element on it has been seen. */
+        boolean scrolledToEnd;
+        /** Elements in lists, which stop counting once one row stands in for the list. */
+        final Set<String> listActions = new HashSet<>();
         int gridTaps;
         int captureFails;
         int frontierTries;
@@ -196,6 +200,15 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private int relaunches;
     private int foreignBacks;
     private long loadingSince;
+    /** The screen being visited, and how far down it has been scrolled on this visit. */
+    private String visitKey;
+    private int visitScrolls;
+    private boolean visitAtEnd;
+    /** Set by a scroll: the screen scrolled, and what it showed before. */
+    private String scrolledFrom;
+    private String scrolledText;
+    /** Screen states reached by scrolling, mapped to the screen they belong to. */
+    private final Map<String, String> aliases = new HashMap<>();
     /** The user chose to carry on without a connection; cleared once it's back. */
     private boolean offlineAccepted;
     private long runStartedAt;
@@ -330,6 +343,9 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         relaunches = 0;
         foreignBacks = 0;
         loadingSince = 0;
+        visitKey = null;
+        scrolledFrom = null;
+        aliases.clear();
         offlineAccepted = false;
         runStartedAt = System.currentTimeMillis();
         lastShotKey = null;
@@ -459,7 +475,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             return;
         }
         ScreenAnalyzer.Result a = analyze(root);
-        Node known = nodes.get(a.pageKey);
+        Node known = lookup(a.pageKey);
         boolean fresh = known == null || !known.captured;
         if (a.loading) {
             // Content coming over the network: give it time to arrive before capturing.
@@ -503,10 +519,25 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         return false;
     }
 
+    private Node lookup(String pageKey) {
+        Node n = nodes.get(pageKey);
+        if (n != null) return n;
+        String owner = aliases.get(pageKey);
+        return owner == null ? null : nodes.get(owner);
+    }
+
     /** Find or create the node for this screen, and record the edge that reached it. */
     private Node resolveNode(ScreenAnalyzer.Result a) {
         Node source = lastAction != null ? nodes.get(lastAction.sourceKey) : null;
-        Node node = nodes.get(a.pageKey);
+        Node node = lookup(a.pageKey);
+        if (scrolledFrom != null) {
+            // Scrolling changes what's on screen, not which screen it is.
+            Node owner = nodes.get(scrolledFrom);
+            if (owner != null && node != owner) {
+                if (node == null || !node.captured) aliases.put(a.pageKey, owner.key);
+                node = owner;
+            }
+        }
         if (node == null && source != null && lastAction.listItem) node = sameTemplateFromList(source, a);
         boolean isNew = node == null;
         if (isNew) {
@@ -587,7 +618,21 @@ public class CrawlerAccessibilityService extends AccessibilityService {
 
     private void chooseAndAct(Node node, ScreenAnalyzer.Result a) {
         // Record the elements this screen exposes.
-        for (ScreenAnalyzer.Candidate c : a.candidates) node.actions.add(c.signature);
+        for (ScreenAnalyzer.Candidate c : a.candidates) {
+            node.actions.add(c.signature);
+            if (c.listItem) node.listActions.add(c.signature);
+        }
+        if (!node.key.equals(visitKey)) {
+            visitKey = node.key;
+            visitScrolls = 0;
+            visitAtEnd = false;
+        }
+        if (node.key.equals(scrolledFrom) && scrolledText != null
+                && scrolledText.equals(TextUtils.join("\n", a.text))) {
+            visitAtEnd = true;                    // the last scroll moved nothing: this is the bottom
+            node.scrolledToEnd = true;
+        }
+        scrolledFrom = null;
 
         // Work left here, wherever navigation was heading: do it.
         ScreenAnalyzer.Candidate next = untriedCandidate(node, a);
@@ -599,7 +644,13 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             return;
         }
 
-        if (node.scrolls < MAX_SCROLLS_PER_NODE && scroll(node, a)) { reschedule(STEP_DELAY); return; }
+        // Further down the page: on a first visit everything is new; later, only if elements seen
+        // down there are still untried.
+        if (!visitAtEnd && visitScrolls < MAX_SCROLLS_PER_VISIT
+                && (!node.scrolledToEnd || untriedOffscreen(node, a)) && scroll(node, a)) {
+            reschedule(STEP_DELAY);
+            return;
+        }
 
         // Blind taps only help where the screen is drawn (games, web, video) or says next to nothing.
         boolean opaque = a.drawnContent || a.text.size() < SPARSE_ELEMENTS;
@@ -637,6 +688,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         lastAction.signature = c.signature;
         lastAction.label = c.label;
         lastAction.listItem = c.listItem;
+        scrolledFrom = null;
         tapCandidate(c);
     }
 
@@ -657,10 +709,28 @@ public class CrawlerAccessibilityService extends AccessibilityService {
 
     private boolean scroll(Node node, ScreenAnalyzer.Result a) {
         if (a.scrollable == null) return false;
-        if (!a.scrollable.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) return false;
-        node.scrolls++;
+        if (!a.scrollable.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) {
+            visitAtEnd = true;
+            node.scrolledToEnd = true;
+            return false;
+        }
+        visitScrolls++;
+        scrolledFrom = node.key;
+        scrolledText = TextUtils.join("\n", a.text);
         lastAction = null;    // a scroll is not a graph edge
         return true;
+    }
+
+    /** Elements seen further down this screen on an earlier visit that haven't been tapped. */
+    private boolean untriedOffscreen(Node node, ScreenAnalyzer.Result a) {
+        Set<String> visible = new HashSet<>();
+        for (ScreenAnalyzer.Candidate c : a.candidates) visible.add(c.signature);
+        for (String sig : node.actions) {
+            if (node.tried.contains(sig) || visible.contains(sig)) continue;
+            if (node.listDone && node.listActions.contains(sig)) continue;
+            return true;
+        }
+        return false;
     }
 
     private void gridTap(Node node) {
@@ -771,7 +841,12 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private boolean isUnfinished(Node n) {
         if (n.exhausted) return false;
         if (n.frontierTries > MAX_FRONTIER_TRIES) { n.exhausted = true; return false; }
-        return !n.tried.containsAll(n.actions);
+        for (String sig : n.actions) {
+            if (n.tried.contains(sig)) continue;
+            if (n.listDone && n.listActions.contains(sig)) continue;   // a row stands in for the list
+            return true;
+        }
+        return false;
     }
 
     /** Any screen with work left, or null when the whole reachable app is done. */
