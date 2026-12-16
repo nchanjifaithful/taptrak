@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A tappable tinted pill, like "Create tag": primary text on primary_tint. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#223461F5">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/primary_tint" />
+            <corners android:radius="@dimen/radius_pill" />
+        </shape>
+    </item>
+</ripple>

@@ -182,7 +182,18 @@ public class MainActivity extends Activity implements Crawler.Listener {
         String summary = Crawler.lastSummary;
         resultCard.setVisibility(summary != null && !active ? View.VISIBLE : View.GONE);
         if (summary != null) {
-            resultSummary.setText(summary);
+            // The reason the run ended; the counts go in the tiles below it.
+            int cut = summary.indexOf('\n');
+            resultSummary.setText(cut < 0 ? summary : summary.substring(0, cut));
+            ((TextView) findViewById(R.id.resultShots)).setText(String.valueOf(Crawler.shotCount));
+            ((TextView) findViewById(R.id.resultFolders)).setText(String.valueOf(Crawler.folderCount));
+            ((TextView) findViewById(R.id.resultDuplicates)).setText(String.valueOf(Crawler.duplicatesSkipped));
+            boolean unfinished = pkg != null && CrawlerAccessibilityService.savedRunScreens(this, pkg) > 0;
+            TextView badge = findViewById(R.id.resultBadge);
+            badge.setText(unfinished ? R.string.result_badge_unfinished : R.string.result_badge_done);
+            badge.setTextColor(getColor(unfinished ? R.color.warning : R.color.success));
+            badge.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                    getColor(unfinished ? R.color.warning_tint : R.color.success_tint)));
             String report = Crawler.lastReportPath;
             resultPath.setText(report == null ? ScreenshotStore.displayPath(Crawler.targetLabel)
                     : ScreenshotStore.displayPath(Crawler.targetLabel) + "\n"
@@ -248,8 +259,12 @@ public class MainActivity extends Activity implements Crawler.Listener {
     }
 
     private void bindRowState(View row, boolean done, int hint) {
-        ((ImageView) row.findViewById(R.id.rowIcon)).setImageResource(
-                done ? R.drawable.ic_check_circle : R.drawable.ic_circle_outline);
+        ImageView icon = row.findViewById(R.id.rowIcon);
+        icon.setImageResource(done ? R.drawable.ic_check : R.drawable.ic_dot_outline);
+        icon.setImageTintList(android.content.res.ColorStateList.valueOf(
+                getColor(done ? R.color.success : R.color.text_tertiary)));
+        icon.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                getColor(done ? R.color.success_tint : R.color.surface_muted)));
         ((TextView) row.findViewById(R.id.rowSubtitle)).setText(done ? R.string.setup_done : hint);
         row.findViewById(R.id.rowChevron).setVisibility(done ? View.GONE : View.VISIBLE);
     }

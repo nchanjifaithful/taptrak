@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TapTrak design tokens: spacing, radii and sizes. See docs/DESIGN.md. -->
+<resources>
+    <dimen name="space_xs">4dp</dimen>
+    <dimen name="space_s">8dp</dimen>
+    <dimen name="space_m">12dp</dimen>
+    <dimen name="space_l">16dp</dimen>
+    <dimen name="space_xl">20dp</dimen>
+    <dimen name="space_xxl">28dp</dimen>
+
+    <dimen name="radius_card">20dp</dimen>
+    <dimen name="radius_field">16dp</dimen>
+    <dimen name="radius_tile">16dp</dimen>
+    <dimen name="radius_pill">999dp</dimen>
+
+    <dimen name="icon_chip">40dp</dimen>
+    <dimen name="icon_glyph">20dp</dimen>
+    <dimen name="button_height">56dp</dimen>
+    <dimen name="field_height">52dp</dimen>
+</resources>

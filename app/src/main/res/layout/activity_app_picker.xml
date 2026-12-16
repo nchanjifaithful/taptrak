@@ -21,34 +21,31 @@
             android:contentDescription="@string/action_back"
             android:src="@drawable/ic_arrow_back" />
 
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:text="@string/picker_title"
-            android:textColor="@color/text_primary"
-            android:textSize="20sp"
-            android:fontFamily="sans-serif-medium" />
     </LinearLayout>
+
+    <TextView
+        style="@style/Text.Display"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/space_xl"
+        android:layout_marginEnd="@dimen/space_xl"
+        android:layout_marginBottom="@dimen/space_l"
+        android:text="@string/picker_title" />
 
     <EditText
         android:id="@+id/pickerSearch"
+        style="@style/Field"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginStart="20dp"
-        android:layout_marginEnd="20dp"
-        android:layout_marginBottom="8dp"
-        android:background="@drawable/bg_card"
+        android:layout_marginStart="@dimen/space_xl"
+        android:layout_marginEnd="@dimen/space_xl"
+        android:layout_marginBottom="@dimen/space_s"
+        android:drawableStart="@drawable/ic_search"
+        android:drawablePadding="10dp"
+        android:drawableTint="@color/text_tertiary"
         android:hint="@string/picker_search"
         android:importantForAutofill="no"
         android:inputType="text"
-        android:maxLines="1"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:textColor="@color/text_primary"
-        android:textColorHint="@color/text_secondary"
-        android:textSize="16sp" />
+        android:paddingStart="14dp" />
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -59,8 +56,12 @@
             android:id="@+id/pickerList"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:clipToPadding="false"
             android:divider="@null"
+            android:paddingBottom="@dimen/space_l"
+            android:paddingTop="@dimen/space_xs"
             android:fastScrollEnabled="true"
+            android:listSelector="@android:color/transparent"
             android:scrollbarStyle="outsideOverlay" />
 
         <TextView
@@ -68,8 +69,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
+            style="@style/Text.Caption"
             android:text="@string/picker_empty"
-            android:textColor="@color/text_secondary"
             android:visibility="gone" />
 
         <ProgressBar

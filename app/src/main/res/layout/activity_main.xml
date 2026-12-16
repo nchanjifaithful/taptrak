@@ -15,107 +15,165 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingStart="20dp"
-            android:paddingEnd="20dp"
-            android:paddingTop="24dp"
-            android:paddingBottom="16dp">
+            android:paddingStart="@dimen/space_xl"
+            android:paddingEnd="@dimen/space_xl"
+            android:paddingTop="40dp"
+            android:paddingBottom="@dimen/space_l">
 
             <TextView
+                style="@style/Text.Display"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/app_name"
-                android:textColor="@color/text_primary"
-                android:textSize="30sp"
-                android:fontFamily="sans-serif-medium" />
+                android:text="@string/app_name" />
 
             <TextView
+                style="@style/Text.Display"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
                 android:text="@string/app_tagline"
                 android:textColor="@color/text_secondary"
-                android:textSize="15sp" />
+                android:textSize="22sp" />
 
             <LinearLayout
                 android:id="@+id/resultCard"
                 style="@style/Card"
-                android:layout_marginTop="24dp"
+                android:layout_marginTop="@dimen/space_xxl"
                 android:orientation="vertical"
-                android:padding="16dp"
+                android:padding="@dimen/space_l"
                 android:visibility="gone">
 
-                <TextView
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/section_result"
-                    android:textColor="@color/success"
-                    android:textSize="13sp"
-                    android:fontFamily="sans-serif-medium" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Text.Caption"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/section_result" />
+
+                    <TextView
+                        android:id="@+id/resultBadge"
+                        style="@style/Badge"
+                        android:backgroundTint="@color/success_tint"
+                        android:text="@string/result_badge_done"
+                        android:textColor="@color/success" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/resultSummary"
+                    style="@style/Text.Title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:lineSpacingExtra="2dp"
-                    android:textColor="@color/text_primary"
-                    android:textSize="15sp" />
+                    android:layout_marginTop="@dimen/space_xs" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_m"
+                    android:layout_marginEnd="-8dp"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        style="@style/Tile"
+                        android:layout_marginEnd="@dimen/space_s">
+
+                        <TextView
+                            android:id="@+id/resultShots"
+                            style="@style/Text.Stat"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+
+                        <TextView
+                            style="@style/Text.Caption"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/stat_screenshots" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        style="@style/Tile"
+                        android:layout_marginEnd="@dimen/space_s">
+
+                        <TextView
+                            android:id="@+id/resultFolders"
+                            style="@style/Text.Stat"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+
+                        <TextView
+                            style="@style/Text.Caption"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/stat_folders" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        style="@style/Tile"
+                        android:layout_marginEnd="@dimen/space_s">
+
+                        <TextView
+                            android:id="@+id/resultDuplicates"
+                            style="@style/Text.Stat"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+
+                        <TextView
+                            style="@style/Text.Caption"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/stat_duplicates" />
+                    </LinearLayout>
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/resultPath"
+                    style="@style/Text.Caption"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="13sp" />
+                    android:layout_marginTop="@dimen/space_m" />
 
-                <TextView
-                    android:id="@+id/resultReport"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:background="?android:attr/selectableItemBackground"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"
-                    android:text="@string/result_report"
-                    android:textColor="@color/primary"
-                    android:textSize="14sp"
-                    android:fontFamily="sans-serif-medium"
-                    android:visibility="gone" />
+                    android:layout_marginTop="@dimen/space_m"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/resultReport"
+                        style="@style/Chip"
+                        android:layout_marginEnd="@dimen/space_s"
+                        android:text="@string/result_report"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/resultOpen"
+                        style="@style/Chip"
+                        android:text="@string/result_open" />
+                </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/resultExport"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_s"
                     android:orientation="horizontal"
                     android:visibility="gone">
 
                     <TextView
                         android:id="@+id/exportPdf"
-                        style="@style/TextAction"
-                        android:paddingStart="0dp"
+                        style="@style/Chip"
+                        android:layout_marginEnd="@dimen/space_s"
                         android:text="@string/export_pdf" />
 
                     <TextView
                         android:id="@+id/exportZip"
-                        style="@style/TextAction"
-                        android:layout_marginStart="12dp"
-                        android:paddingStart="0dp"
+                        style="@style/Chip"
                         android:text="@string/export_zip" />
                 </LinearLayout>
-
-                <TextView
-                    android:id="@+id/resultOpen"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:background="?android:attr/selectableItemBackground"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"
-                    android:text="@string/result_open"
-                    android:textColor="@color/primary"
-                    android:textSize="14sp"
-                    android:fontFamily="sans-serif-medium" />
             </LinearLayout>
 
             <TextView
@@ -142,7 +200,7 @@
                 android:foreground="?android:attr/selectableItemBackground"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:padding="16dp">
+                android:padding="@dimen/space_l">
 
                 <ImageView
                     android:id="@+id/targetIcon"
@@ -153,28 +211,26 @@
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="14dp"
+                    android:layout_marginStart="@dimen/space_m"
                     android:layout_weight="1"
                     android:orientation="vertical">
 
                     <TextView
                         android:id="@+id/targetName"
+                        style="@style/Text.Title"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:ellipsize="end"
-                        android:maxLines="1"
-                        android:textColor="@color/text_primary"
-                        android:textSize="16sp"
-                        android:fontFamily="sans-serif-medium" />
+                        android:maxLines="1" />
 
                     <TextView
                         android:id="@+id/targetPackage"
+                        style="@style/Text.Caption"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
                         android:ellipsize="end"
-                        android:maxLines="1"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="13sp" />
+                        android:maxLines="1" />
                 </LinearLayout>
 
                 <ImageView
@@ -190,18 +246,11 @@
 
             <EditText
                 android:id="@+id/limitInput"
-                style="@style/Card"
-                android:layout_height="52dp"
+                style="@style/Field"
                 android:hint="@string/section_limit"
                 android:importantForAutofill="no"
                 android:inputType="number"
                 android:maxLength="7"
-                android:maxLines="1"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_secondary"
-                android:textSize="16sp"
                 android:fontFamily="sans-serif-medium" />
 
             <TextView
@@ -214,122 +263,116 @@
 
                 <LinearLayout
                     android:id="@+id/optionNoLimitRow"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="?android:attr/selectableItemBackground"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="16dp"
-                    android:paddingTop="12dp"
-                    android:paddingEnd="12dp"
-                    android:paddingBottom="12dp">
+                    style="@style/ListRow">
+
+                    <ImageView
+                        style="@style/IconChip"
+                        android:backgroundTint="@color/violet_tint"
+                        android:src="@drawable/ic_infinity"
+                        android:tint="@color/violet" />
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/space_m"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
                         <TextView
+                            style="@style/Text.Title"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="@string/option_no_limit"
-                            android:textColor="@color/text_primary"
-                            android:textSize="16sp" />
+                            android:text="@string/option_no_limit" />
 
                         <TextView
+                            style="@style/Text.Caption"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="@string/option_no_limit_hint"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="13sp" />
+                            android:layout_marginTop="2dp"
+                            android:text="@string/option_no_limit_hint" />
                     </LinearLayout>
 
                     <Switch
                         android:id="@+id/optionNoLimit"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp" />
+                        android:layout_marginStart="@dimen/space_m" />
                 </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/optionFullPageRow"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="?android:attr/selectableItemBackground"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="16dp"
-                    android:paddingTop="12dp"
-                    android:paddingEnd="12dp"
-                    android:paddingBottom="12dp">
+                    style="@style/ListRow">
+
+                    <ImageView
+                        style="@style/IconChip"
+                        android:backgroundTint="@color/accent_tint"
+                        android:src="@drawable/ic_page"
+                        android:tint="@color/accent" />
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/space_m"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
                         <TextView
+                            style="@style/Text.Title"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="@string/option_full_page"
-                            android:textColor="@color/text_primary"
-                            android:textSize="16sp" />
+                            android:text="@string/option_full_page" />
 
                         <TextView
+                            style="@style/Text.Caption"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="@string/option_full_page_hint"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="13sp" />
+                            android:layout_marginTop="2dp"
+                            android:text="@string/option_full_page_hint" />
                     </LinearLayout>
 
                     <Switch
                         android:id="@+id/optionFullPage"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp" />
+                        android:layout_marginStart="@dimen/space_m" />
                 </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/optionClipsRow"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="?android:attr/selectableItemBackground"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="16dp"
-                    android:paddingTop="12dp"
-                    android:paddingEnd="12dp"
-                    android:paddingBottom="12dp">
+                    style="@style/ListRow">
+
+                    <ImageView
+                        style="@style/IconChip"
+                        android:backgroundTint="@color/danger_tint"
+                        android:src="@drawable/ic_video"
+                        android:tint="@color/danger" />
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/space_m"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
                         <TextView
+                            style="@style/Text.Title"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="@string/option_clips"
-                            android:textColor="@color/text_primary"
-                            android:textSize="16sp" />
+                            android:text="@string/option_clips" />
 
                         <TextView
+                            style="@style/Text.Caption"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="@string/option_clips_hint"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="13sp" />
+                            android:layout_marginTop="2dp"
+                            android:text="@string/option_clips_hint" />
                     </LinearLayout>
 
                     <Switch
                         android:id="@+id/optionClips"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp" />
+                        android:layout_marginStart="@dimen/space_m" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
@@ -339,37 +382,29 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingStart="20dp"
-        android:paddingEnd="20dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="16dp">
+        android:paddingStart="@dimen/space_xl"
+        android:paddingEnd="@dimen/space_xl"
+        android:paddingTop="@dimen/space_s"
+        android:paddingBottom="@dimen/space_l">
 
         <TextView
             android:id="@+id/setupHint"
+            style="@style/Text.Caption"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="10dp"
             android:gravity="center"
-            android:maxLines="2"
-            android:textColor="@color/text_secondary"
-            android:textSize="13sp" />
+            android:maxLines="2" />
 
         <Button
             android:id="@+id/startButton"
-            android:layout_width="match_parent"
-            android:layout_height="54dp"
-            android:background="@drawable/bg_button_primary"
-            android:stateListAnimator="@null"
-            android:textAllCaps="false"
-            android:textColor="@color/on_primary"
-            android:textSize="16sp"
-            android:fontFamily="sans-serif-medium" />
+            style="@style/Button.Primary" />
 
         <LinearLayout
             android:id="@+id/moreActions"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="@dimen/space_xs"
             android:gravity="center"
             android:orientation="horizontal">
 

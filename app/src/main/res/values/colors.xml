@@ -1,21 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- TapTrak design tokens: colours. Light here, dark in values-night/. See docs/DESIGN.md. -->
 <resources>
-    <color name="background">#FFF5F6F8</color>
+    <!-- Surfaces -->
+    <color name="background">#FFF4F5F8</color>
     <color name="surface">#FFFFFFFF</color>
-    <color name="outline">#FFE3E5EA</color>
-    <color name="text_primary">#FF15181E</color>
-    <color name="text_secondary">#FF616775</color>
-    <color name="primary">#FF3355E0</color>
-    <color name="on_primary">#FFFFFFFF</color>
-    <color name="danger">#FFD13A3A</color>
-    <color name="success">#FF1E9E63</color>
-    <color name="pending">#FFB4B9C4</color>
-    <color name="button_disabled">#FFD5D8DF</color>
+    <color name="surface_muted">#FFEFF1F5</color>
+    <color name="outline">#FFE6E8EE</color>
 
-    <color name="overlay_background">#F01A1D24</color>
+    <!-- Text -->
+    <color name="text_primary">#FF17181C</color>
+    <color name="text_secondary">#FF737985</color>
+    <color name="text_tertiary">#FFA2A7B2</color>
+
+    <!-- Brand -->
+    <color name="primary">#FF3461F5</color>
+    <color name="primary_tint">#FFE9EFFF</color>
+    <color name="on_primary">#FFFFFFFF</color>
+    <color name="accent">#FF12A5BE</color>
+    <color name="accent_tint">#FFE1F4F7</color>
+    <color name="ink">#FF1C1D21</color>
+    <color name="on_ink">#FFFFFFFF</color>
+
+    <!-- Status, each with a pale tint for chips and pills -->
+    <color name="success">#FF1F9D6A</color>
+    <color name="success_tint">#FFE3F5EC</color>
+    <color name="warning">#FFEE8222</color>
+    <color name="warning_tint">#FFFFF0E2</color>
+    <color name="danger">#FFE0414E</color>
+    <color name="danger_tint">#FFFDE8EA</color>
+    <color name="violet">#FF6F55F2</color>
+    <color name="violet_tint">#FFEEEAFF</color>
+
+    <color name="pending">#FFB4B9C4</color>
+    <color name="button_disabled">#FFD9DCE3</color>
+
+    <!-- The floating panel shown during a run: an ink pill -->
+    <color name="overlay_background">#F51C1D21</color>
+    <color name="overlay_button">#1FFFFFFF</color>
     <color name="overlay_text">#FFFFFFFF</color>
-    <color name="overlay_text_secondary">#FFB9BECA</color>
+    <color name="overlay_text_secondary">#FFB3B8C3</color>
     <color name="overlay_running">#FF3DD68C</color>
-    <color name="overlay_paused">#FFB9BECA</color>
+    <color name="overlay_paused">#FFB3B8C3</color>
     <color name="overlay_waiting">#FFFFB938</color>
 </resources>

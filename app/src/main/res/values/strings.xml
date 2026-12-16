@@ -52,6 +52,11 @@
 
     <string name="result_open">View latest screenshot</string>
     <string name="result_report">Open report</string>
+    <string name="result_badge_done">Complete</string>
+    <string name="result_badge_unfinished">Unfinished</string>
+    <string name="stat_screenshots">screenshots</string>
+    <string name="stat_folders">folders</string>
+    <string name="stat_duplicates">duplicates</string>
     <string name="result_report_path">Report: %1$s</string>
     <string name="no_browser">No browser to open the report. It\'s in %1$s.</string>
     <string name="summary_format">%1$s\n%2$d screenshots in %3$d folders · %4$d duplicates skipped · %5$d permissions granted</string>
