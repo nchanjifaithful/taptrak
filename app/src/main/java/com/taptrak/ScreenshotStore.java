@@ -44,6 +44,8 @@ final class ScreenshotStore {
     private final String appFolder;
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
     private final Semaphore queueSlots = new Semaphore(MAX_QUEUED);
+    /** Clips are large in memory until encoded: one waits at a time. */
+    private final Semaphore clipSlot = new Semaphore(1);
     private final Map<String, Integer> perFolder = new HashMap<>();
     /** Highest number earlier runs used in each folder. */
     private final Map<String, Integer> existing = new HashMap<>();
@@ -170,6 +172,64 @@ final class ScreenshotStore {
             }
         });
         return name;
+    }
+
+    /**
+     * Queues a clip for encoding, named after the screenshot it leads to. Returns its file name.
+     * The frames are recycled after.
+     */
+    String saveClip(List<Bitmap> frames, long[] timesMs, String folderPath, String shotName) {
+        String folder = safePath(folderPath);
+        String name = shotName.replaceFirst("\\.jpg$", "") + " (clip).mp4";
+        clipSlot.acquireUninterruptibly();
+        writer.execute(() -> {
+            File temp = new File(context.getCacheDir(), "clip.mp4");
+            try {
+                if (ClipEncoder.encode(frames, timesMs, temp)) copyVideo(temp, folder, name);
+            } finally {
+                for (Bitmap b : frames) b.recycle();
+                //noinspection ResultOfMethodCallIgnored
+                temp.delete();
+                clipSlot.release();
+            }
+        });
+        return name;
+    }
+
+    private void copyVideo(File temp, String folder, String name) {
+        try (java.io.InputStream in = new java.io.FileInputStream(temp)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentResolver resolver = context.getContentResolver();
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Video.Media.DISPLAY_NAME, name);
+                values.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
+                values.put(MediaStore.Video.Media.RELATIVE_PATH,
+                        Environment.DIRECTORY_PICTURES + "/" + ROOT + "/" + appFolder + "/" + folder);
+                Uri uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) return;
+                try (OutputStream out = resolver.openOutputStream(uri)) {
+                    if (out != null) copy(in, out);
+                }
+                savedUris.add(uri);
+            } else {
+                File pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES);
+                File dir = new File(new File(new File(pictures, ROOT), appFolder), folder);
+                if (!dir.isDirectory() && !dir.mkdirs()) return;
+                File file = new File(dir, name);
+                try (OutputStream out = new FileOutputStream(file)) {
+                    copy(in, out);
+                }
+                savedFiles.add(file);
+                MediaScannerConnection.scanFile(context, new String[]{file.getPath()}, new String[]{"video/mp4"}, null);
+            }
+        } catch (IOException | RuntimeException ignored) {
+        }
+    }
+
+    private static void copy(java.io.InputStream in, OutputStream out) throws IOException {
+        byte[] buf = new byte[64 * 1024];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
     }
 
     /** Queues a small copy of the screenshot for the report. Returns its file name. */

@@ -32,6 +32,8 @@
     <string name="section_options">Options</string>
     <string name="option_full_page">Full-length screenshots</string>
     <string name="option_full_page_hint">Pages that scroll are also saved whole, as one tall image.</string>
+    <string name="option_clips">Record transition clips</string>
+    <string name="option_clips_hint">A short video of each tap that opens a new screen. Makes the run slower.</string>
     <string name="hint_finish_setup">Accept the setup items above to continue.</string>
     <string name="hint_choose_app">Choose the app you want to capture.</string>
     <string name="hint_saves_to">Saves to %1$s</string>

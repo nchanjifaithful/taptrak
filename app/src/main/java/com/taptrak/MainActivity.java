@@ -36,6 +36,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
     private static final String KEY_LIMIT = "max_screenshots";
     private static final String KEY_ASKED_NOTIFICATIONS = "asked_notifications";
     private static final String KEY_FULL_PAGE = "full_page";
+    private static final String KEY_CLIPS = "clips";
 
     private static final int LIMIT_DEFAULT = 10000;
 
@@ -47,7 +48,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
     private TextView resultSummary, resultPath;
     private Button startButton;
     private EditText limitInput;
-    private android.widget.CompoundButton optionFullPage;
+    private android.widget.CompoundButton optionFullPage, optionClips;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -69,9 +70,13 @@ public class MainActivity extends Activity implements Crawler.Listener {
         resultPath = findViewById(R.id.resultPath);
         startButton = findViewById(R.id.startButton);
         optionFullPage = findViewById(R.id.optionFullPage);
+        optionClips = findViewById(R.id.optionClips);
         optionFullPage.setChecked(prefs.getBoolean(KEY_FULL_PAGE, true));
+        optionClips.setChecked(prefs.getBoolean(KEY_CLIPS, false));
         optionFullPage.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean(KEY_FULL_PAGE, on).apply());
+        optionClips.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean(KEY_CLIPS, on).apply());
         findViewById(R.id.optionFullPageRow).setOnClickListener(v -> optionFullPage.toggle());
+        findViewById(R.id.optionClipsRow).setOnClickListener(v -> optionClips.toggle());
 
         rowAccessibility.setOnClickListener(v -> {
             if (CrawlerAccessibilityService.instance == null) {
@@ -140,6 +145,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
         startButton.setBackgroundResource(active ? R.drawable.bg_button_danger : R.drawable.bg_button_primary);
         startButton.setEnabled(active || ready);
         optionFullPage.setEnabled(!active);
+        optionClips.setEnabled(!active);
         limitInput.setEnabled(!active);
 
         if (active) {
@@ -174,6 +180,7 @@ public class MainActivity extends Activity implements Crawler.Listener {
             return;
         }
         Crawler.fullPage = optionFullPage.isChecked();
+        Crawler.recordClips = optionClips.isChecked();
         Crawler.targetPackage = prefs.getString(KEY_PACKAGE, "");
         Crawler.targetLabel = prefs.getString(KEY_LABEL, Crawler.targetPackage);
         Crawler.maxShots = readLimit();

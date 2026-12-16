@@ -67,6 +67,7 @@ final class RunReport {
         String folder;
         String shot;
         String fullShot;
+        String clip;
         String thumb;
         Outcome outcome;
         String note;
@@ -211,6 +212,7 @@ final class RunReport {
                 s.put("folder", e.folder);
                 s.put("screenshot", e.shot == null ? JSONObject.NULL : e.folder + "/" + e.shot);
                 if (e.fullShot != null) s.put("fullPage", e.folder + "/" + e.fullShot);
+                if (e.clip != null) s.put("clip", e.folder + "/" + e.clip);
                 s.put("outcome", e.outcome.name().toLowerCase(Locale.ROOT));
                 if (e.outcome.label != null) s.put("outcomeLabel", e.outcome.label);
                 String why = explain(e);
@@ -291,6 +293,9 @@ final class RunReport {
         }
         if (e.fullShot != null) {
             h.append(" · <span class=\"file\">full page: ").append(esc(e.fullShot)).append("</span>");
+        }
+        if (e.clip != null) {
+            h.append(" · <span class=\"file\">clip: ").append(esc(e.clip)).append("</span>");
         }
         h.append("</div>");
         if (e.outcome.needsLook() || e.outcome == Outcome.DUPLICATE) {

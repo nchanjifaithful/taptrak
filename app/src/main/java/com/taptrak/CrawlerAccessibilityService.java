@@ -105,6 +105,11 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private static final int MAX_STEPS = 1000000;
     /** Scrolls on one visit to a screen, looking for elements further down. */
     private static final int MAX_SCROLLS_PER_VISIT = 30;
+    // Transition clips.
+    private static final long CLIP_LENGTH = 1300;
+    private static final long CLIP_FRAME_GAP = 60;
+    private static final int MAX_CLIP_FRAMES = 18;
+    private static final int CLIP_WIDTH = 432;
     /** Scroll steps joined into one full-length screenshot. */
     private static final int MAX_FULL_PAGE_SCROLLS = 25;
     private static final long FULL_PAGE_SETTLE = 350;
@@ -172,6 +177,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         String sameAs;                        // for a duplicate, the screen it looked like
         String thumb;                         // its thumbnail's file name in the report cache
         String fullShot;                      // its full-length screenshot, if it scrolls
+        String clip;                          // the clip of the tap that first opened it
         final List<Shown> shown = new ArrayList<>(); // its tappable elements, as captured
         int shotWidth, shotHeight;
     }
@@ -235,6 +241,10 @@ public class CrawlerAccessibilityService extends AccessibilityService {
     private long runStartedAt;
     private String lastShotKey;
     private final Map<String, Integer> errorRetries = new HashMap<>();
+    /** Frames of the last tap, until it's known whether it opened a new screen. */
+    private List<Bitmap> pendingClip;
+    private long[] pendingClipTimes;
+    private String clipNode;
     private int clearPolls;
     private int hiddenPolls;
     private int grantedBeforePrompt;
@@ -400,6 +410,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         if (!Crawler.isActive()) return;
         engine.removeCallbacks(stepRunnable);
         Crawler.state = Crawler.State.IDLE;
+        discardClip();
         Crawler.lastSummary = getString(R.string.summary_format, why, Crawler.shotCount,
                 Crawler.folderCount, Crawler.duplicatesSkipped, Crawler.permissionsGranted);
         Crawler.status(why);
@@ -522,6 +533,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
 
         if (!node.captured) {
             node.captured = captureStable(node, a);
+            keepClip(node);
             if (node.shot != null && Crawler.fullPage && captureFullPage(node, a)) {
                 reschedule(STEP_DELAY);           // scrolled and back: look again before tapping
                 return;
@@ -625,6 +637,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             node.folder = folderFor(a, source);
             node.order = nodes.size();
             node.auth = a.auth;
+            if (pendingClip != null && lastAction != null) clipNode = node.key;
             if (source != null && lastAction != null) {
                 node.parentKey = source.key;
                 node.via = lastAction.label;
@@ -763,7 +776,44 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         lastAction.label = c.label;
         lastAction.listItem = c.listItem;
         scrolledFrom = null;
-        tapCandidate(c);
+        if (Crawler.recordClips && !c.editable) recordTap(c);
+        else tapCandidate(c);
+    }
+
+    /**
+     * Taps while filming: a frame before the tap, then the screen for a moment after it. The
+     * frames are kept until it's known whether the tap opened a new screen.
+     */
+    private void recordTap(ScreenAnalyzer.Candidate c) {
+        discardClip();
+        ScreenCaptureService capture = ScreenCaptureService.instance;
+        if (capture == null) { tapCandidate(c); return; }
+        List<Bitmap> frames = new ArrayList<>();
+        List<Long> times = new ArrayList<>();
+        long hiddenAt = overlay.hideForCapture();
+        try {
+            // The first frame after hiding can still be on its way with the panel in it.
+            Bitmap before = capture.captureFrameAfter(hiddenAt + HIDE_FRAME_GAP);
+            long t0 = SystemClock.uptimeMillis();
+            if (before != null) { frames.add(clipFrame(before)); times.add(0L); }
+            tapCandidate(c);
+            while (SystemClock.uptimeMillis() - t0 < CLIP_LENGTH && frames.size() < MAX_CLIP_FRAMES) {
+                SystemClock.sleep(CLIP_FRAME_GAP);
+                Bitmap f = capture.captureFrameAfter(SystemClock.uptimeMillis() - CLIP_FRAME_GAP);
+                if (f == null) continue;
+                frames.add(clipFrame(f));
+                times.add(SystemClock.uptimeMillis() - t0);
+            }
+        } catch (OutOfMemoryError e) {
+            for (Bitmap b : frames) b.recycle();
+            frames.clear();
+        } finally {
+            overlay.showAfterCapture();
+        }
+        if (frames.size() < 2) { for (Bitmap b : frames) b.recycle(); return; }
+        pendingClip = frames;
+        pendingClipTimes = new long[times.size()];
+        for (int i = 0; i < times.size(); i++) pendingClipTimes[i] = times.get(i);
     }
 
     /** How far the system navigation bar reaches up into this area, in pixels. */
@@ -786,6 +836,31 @@ public class CrawlerAccessibilityService extends AccessibilityService {
             if (id != 0) top = screenHeight - getResources().getDimensionPixelSize(id);
         }
         return Math.max(0, area.bottom - top);
+    }
+
+    private static Bitmap clipFrame(Bitmap full) {
+        int w = CLIP_WIDTH, h = (Math.round(full.getHeight() * CLIP_WIDTH / (float) full.getWidth())) & ~1;
+        Bitmap small = Bitmap.createScaledBitmap(full, w, h, true);
+        if (small != full) full.recycle();
+        return small;
+    }
+
+    private void discardClip() {
+        if (pendingClip != null) for (Bitmap b : pendingClip) b.recycle();
+        pendingClip = null;
+        clipNode = null;
+    }
+
+    /** Saves the clip of the tap that opened this screen, now it has a screenshot to sit beside. */
+    private void keepClip(Node node) {
+        if (pendingClip == null) return;
+        if (node.key.equals(clipNode) && node.shot != null) {
+            node.clip = store.saveClip(pendingClip, pendingClipTimes, node.folder, node.shot);
+            pendingClip = null;
+            clipNode = null;
+        } else {
+            discardClip();
+        }
     }
 
     private void tapCandidate(ScreenAnalyzer.Candidate c) {
@@ -1364,6 +1439,7 @@ public class CrawlerAccessibilityService extends AccessibilityService {
         e.folder = n.folder;
         e.shot = n.shot;
         e.fullShot = n.fullShot;
+        e.clip = n.clip;
         e.thumb = n.thumb;
         e.outcome = n.outcome;
         e.note = n.note;

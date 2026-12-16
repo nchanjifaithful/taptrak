@@ -27,6 +27,8 @@ public final class Crawler {
     public static volatile int maxShots = 10000;
     /** Also save each scrolling page whole, as one tall image. */
     public static volatile boolean fullPage = true;
+    /** Also record a short clip of each tap that opens a new screen. */
+    public static volatile boolean recordClips = false;
 
     public static volatile State state = State.IDLE;
     public static volatile String statusText = "";
